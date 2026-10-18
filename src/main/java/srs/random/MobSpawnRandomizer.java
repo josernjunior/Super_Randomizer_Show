@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import necesse.entity.mobs.Mob;
 import necesse.level.maps.Level;
 import srs.SRSSettings;
@@ -104,12 +105,19 @@ public final class MobSpawnRandomizer {
 
     /** Called on enter of the MobRegistry.getMob(String, Level) patch. Null leaves the call alone. */
     public static Decision decide(String stringID, Level level) {
+        return decide(stringID, level, MobSpawnRandomizer::findCaller);
+    }
+
+    /** The same decision for a getMob call made by the class the supplier names (the self test passes the summons it checks). */
+    public static Decision decide(String stringID, Level level, Supplier<String> callerName) {
         if (stringID == null || mapping.isEmpty() || level == null || !level.isServer()) return null;
         String to = mapping.get(stringID);
         if (to == null || to.equals(stringID)) return null;
         Pool pool = MobPools.poolOf(stringID);
         if (pool == null) return null;
-        String caller = findCaller();
+        // Evil's Protector flees as soon as it's day: by day a boss that would become it is summoned as itself
+        if (pool == Pool.BOSS && BossStandIn.fleesNow(to, level)) return null;
+        String caller = callerName.get();
         if (pool == Pool.BOSS && isLateBossCaller(caller)) return new Decision(stringID, to, true, true);
         if (!allowedPools(caller).contains(pool)) return null;
         return new Decision(stringID, to, pool == Pool.BOSS, false);

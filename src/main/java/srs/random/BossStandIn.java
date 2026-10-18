@@ -4,6 +4,7 @@ import java.awt.Point;
 import java.awt.geom.Point2D;
 import java.lang.ref.WeakReference;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -12,10 +13,13 @@ import necesse.engine.localization.message.LocalMessage;
 import necesse.engine.network.packet.PacketChatMessage;
 import necesse.engine.registries.BuffRegistry;
 import necesse.engine.registries.MobRegistry;
+import necesse.engine.util.GameRandom;
+import necesse.engine.util.GameUtils;
 import necesse.entity.Entity;
 import necesse.entity.levelEvent.FallenWizardRespawnEvent;
 import necesse.entity.levelEvent.TempleEntranceEvent;
 import necesse.entity.mobs.Mob;
+import necesse.entity.mobs.PlayerMob;
 import necesse.entity.mobs.ability.BooleanMobAbility;
 import necesse.entity.mobs.buffs.ActiveBuff;
 import necesse.entity.mobs.friendly.human.HumanMob;
@@ -25,7 +29,9 @@ import necesse.entity.mobs.hostile.bosses.FallenWizardMob;
 import necesse.entity.mobs.hostile.bosses.SageAndGritStartMob;
 import necesse.entity.mobs.hostile.bosses.TheCursedCroneMob;
 import necesse.entity.mobs.hostile.bosses.VoidWizard;
+import necesse.entity.mobs.hostile.bosses.scrapyardBoss.MutantHydraBossMob;
 import necesse.entity.mobs.hostile.pirates.PirateCaptainMob;
+import necesse.level.maps.CollisionFilter;
 import necesse.level.maps.IncursionLevel;
 import necesse.level.maps.Level;
 import necesse.level.maps.biomes.dungeon.DungeonArenaLevel;
@@ -50,12 +56,15 @@ import srs.core.SRS;
  * original back in its arena.
  * <p>
  * Bosses created by the randomizer are never swapped again. Those that would otherwise wait to be hit, or stay after
- * the fight, get the setup their own summoning code gives them ({@link #wake}).
+ * the fight, get the setup their own summoning code gives them ({@link #wake}). Those that only look for players close
+ * by are brought within reach of the players when they're added ({@link #placeInReach}).
  */
 public final class BossStandIn {
 
     /** 10 minutes, the Fallen Wizard's own respawn time. */
     private static final long FALLEN_WIZARD_RESPAWN = 600000L;
+    /** Closer than this to a player, a boss brought within reach ({@link #reach}) would sit on top of them. */
+    private static final float NEAR = 160.0F;
 
     private static final Set<Mob> replacements = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Mob, Boolean>()));
     /** Summoned bosses waiting for their EntityList.add, with the boss that takes their place. */
@@ -66,6 +75,8 @@ public final class BossStandIn {
     private static final Map<Mob, Mob> originals = Collections.synchronizedMap(new WeakHashMap<Mob, Mob>());
     /** Arena bosses that woke up while their replacement would flee ({@link #fleesNow}): they fight as themselves until they wait again. */
     private static final Set<Mob> ownFight = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Mob, Boolean>()));
+    /** Replacements that only look for players close by, placed within reach of one when they're added. */
+    private static final Set<Mob> unplaced = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<Mob, Boolean>()));
     /** Unique IDs of replacements that died. */
     private static final Set<Integer> defeated = Collections.synchronizedSet(new HashSet<Integer>());
 
@@ -84,12 +95,18 @@ public final class BossStandIn {
         if (mob != null) pending.put(mob, replacementID);
     }
 
-    /** EntityList.add enter: the replacement to add instead of a pending summoned boss, or the entity itself. */
+    /**
+     * EntityList.add enter: the replacement to add instead of a pending summoned boss, or the entity itself. A
+     * replacement that can't move is placed within reach of a player first.
+     */
     public static Entity onAdd(Entity entity) {
-        if (!(entity instanceof Mob) || pending.isEmpty()) return entity;
+        if (!(entity instanceof Mob) || pending.isEmpty() && unplaced.isEmpty()) return entity;
         Mob original = (Mob) entity;
-        String to = pending.remove(original);
-        if (to == null) return entity;
+        String to = pending.isEmpty() ? null : pending.remove(original);
+        if (to == null) {
+            place(original);
+            return entity;
+        }
         Mob replacement;
         try {
             replacement = create(to, original);
@@ -98,6 +115,7 @@ public final class BossStandIn {
             return entity;
         }
         if (replacement == null) return entity;
+        place(replacement);
         neverAdded.put(original, new WeakReference<>(replacement));
         announce(replacement, "bosssummon");
         return replacement;
@@ -125,7 +143,8 @@ public final class BossStandIn {
 
     /**
      * Evil's Protector flees as soon as it's day. By day an arena boss keeps its own fight: swapped, its replacement
-     * would flee and the {@link ArenaBossGuard} bring the original back, over and over.
+     * would flee and the {@link ArenaBossGuard} bring the original back, over and over. A summoned boss is summoned as
+     * itself ({@link MobSpawnRandomizer#decide}), or its replacement would be gone at once.
      */
     public static boolean fleesNow(String id, Level level) {
         Class<?> mobClass = MobPools.mobClass(id);
@@ -248,6 +267,70 @@ public final class BossStandIn {
             mob.isHostile = true;
             ((TheCursedCroneMob) mob).startAnimation(TheCursedCroneMob.AnimationState.DEFAULT_FLYING, 500, true);
         }
+        // Their own summons put them near the players, other summons 960 away, where they see no one
+        if (reach(mob) > 0) unplaced.add(mob);
+    }
+
+    /**
+     * How far from a player a boss that only looks for players close by must be placed, or 0 for the others (they
+     * look 1280 or more away, and those that move come to the players). Without a target for 5 seconds the Mutant Hydra
+     * (looks 704 away and never moves) and a summoned Pirate Captain (640) remove themselves, and the Cursed Crone (416)
+     * stops and waits to be hit.
+     */
+    private static float reach(Mob mob) {
+        if (mob instanceof MutantHydraBossMob) return 448.0F; // its heads reach 594
+        if (mob instanceof PirateCaptainMob) return 384.0F; // where its own map summons it
+        if (mob instanceof TheCursedCroneMob) return 288.0F;
+        return 0.0F;
+    }
+
+    /** EntityList.add enter, after its spawn gave it a position: a replacement that only looks close by is brought near the closest player. */
+    private static void place(Mob mob) {
+        if (unplaced.isEmpty() || !unplaced.remove(mob) || !mob.isServer()) return;
+        PlayerMob player = GameUtils.streamServerClients(mob.getLevel()).map(c -> c.playerMob)
+                .min(Comparator.comparingDouble(p -> p.getDistance(mob))).orElse(null);
+        if (player != null) placeInReach(mob, player.x, player.y);
+    }
+
+    /**
+     * Unless a boss that only looks for players close by is already in reach of the point, moves it {@link #reach} from
+     * it: on the side it was summoned on, or the nearest side where it isn't in a wall.
+     */
+    public static void placeInReach(Mob mob, float x, float y) {
+        float reach = reach(mob);
+        if (reach <= 0 || inReach(mob, x, y)) return;
+        double angle = mob.getDistance(x, y) < 1.0F ? GameRandom.globalRandom.nextDouble() * Math.PI * 2 : Math.atan2(mob.y - y, mob.x - x);
+        Level level = mob.getLevel();
+        CollisionFilter walls = new CollisionFilter().mobCollision();
+        float bestX = 0, bestY = 0;
+        // One eighth of a turn at a time, alternating sides: 0, -1, 1, -2, 2, -3, 3, -4
+        for (int i = 0; i < 8; i++) {
+            double a = angle + (i + 1) / 2 * (i % 2 == 0 ? 1 : -1) * Math.PI / 4;
+            float px = x + (float) Math.cos(a) * reach;
+            float py = y + (float) Math.sin(a) * reach;
+            if (i == 0) {
+                bestX = px;
+                bestY = py;
+            }
+            if (level == null || !level.collides(mob.getCollision((int) px, (int) py), walls)) {
+                bestX = px;
+                bestY = py;
+                break;
+            }
+        }
+        mob.setPos(bestX, bestY, true);
+    }
+
+    /** True when a boss is close enough to the point to see it, without sitting on it (any distance for those that look far). */
+    public static boolean inReach(Mob mob, float x, float y) {
+        float reach = reach(mob);
+        float distance = mob.getDistance(x, y);
+        return reach <= 0 || distance >= NEAR - 1 && distance <= reach + 1;
+    }
+
+    /** True for a boss that only looks for players close by, which {@link #placeInReach} moves. */
+    public static boolean looksClose(Mob mob) {
+        return reach(mob) > 0;
     }
 
     private static void announce(Mob mob, String key) {

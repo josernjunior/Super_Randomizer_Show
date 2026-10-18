@@ -19,6 +19,7 @@ import necesse.engine.registries.BuffRegistry;
 import necesse.engine.registries.ClassIDDataContainer;
 import necesse.engine.registries.ItemRegistry;
 import necesse.engine.registries.JournalChallengeRegistry;
+import necesse.engine.registries.LevelJobRegistry;
 import necesse.engine.registries.MobRegistry;
 import necesse.engine.registries.ObjectRegistry;
 import necesse.engine.registries.ProjectileRegistry;
@@ -35,12 +36,14 @@ import necesse.entity.mobs.buffs.BuffModifiers;
 import necesse.entity.mobs.buffs.EquipmentActiveBuff;
 import necesse.entity.mobs.buffs.staticBuffs.Buff;
 import necesse.entity.mobs.buffs.staticBuffs.armorBuffs.ArmorBuff;
+import necesse.entity.mobs.friendly.human.HumanMob;
 import necesse.entity.mobs.friendly.human.humanShop.BuyingShopItem;
 import necesse.entity.mobs.friendly.human.humanShop.HumanShop;
 import necesse.entity.mobs.friendly.human.humanShop.SellingShopItem;
 import necesse.entity.mobs.hostile.FurnaceGolemMob;
 import necesse.entity.mobs.hostile.bosses.ChieftainMob;
 import necesse.entity.mobs.hostile.pirates.PirateCaptainMob;
+import necesse.entity.mobs.job.JobTypeHandler;
 import necesse.entity.pickup.ItemPickupEntity;
 import necesse.entity.projectile.Projectile;
 import necesse.inventory.InventoryItem;
@@ -50,14 +53,18 @@ import necesse.inventory.item.armorItem.ArmorItem;
 import necesse.inventory.item.armorItem.SetHelmetArmorItem;
 import necesse.inventory.item.baitItem.BaitItem;
 import necesse.inventory.item.matItem.FishItemInterface;
+import necesse.inventory.item.placeableItem.consumableItem.spawnItems.ReaperSpawnItem;
+import necesse.inventory.item.placeableItem.consumableItem.spawnItems.VoidWizardSpawnItem;
 import necesse.inventory.item.placeableItem.fishingRodItem.FishingRodItem;
 import necesse.inventory.lootTable.LootList;
 import necesse.inventory.lootTable.LootTable;
 import necesse.inventory.recipe.CanCraft;
 import necesse.inventory.recipe.Recipe;
 import necesse.inventory.recipe.Recipes;
+import necesse.level.gameObject.ForestryJobObject;
 import necesse.level.gameObject.GameObject;
 import necesse.level.gameObject.RoyalEggObject;
+import necesse.level.maps.levelData.jobs.PlantSaplingLevelJob;
 import necesse.level.maps.Level;
 import necesse.level.maps.LevelTile;
 import necesse.level.maps.biomes.FishingLootTable;
@@ -187,6 +194,13 @@ public final class SelfTest {
             if (!missing.isEmpty()) failures.merge("mortos sem dropar " + item + ": " + missing, 1, Integer::sum);
         }
 
+        // 1.3 - every Deep Cave Ladder sells for 1 coin, also after the game computed the values from recipes
+        if (ItemRegistry.itemExists("deepladderdown")) {
+            float ladders = new InventoryItem("deepladderdown", 3).getBrokerValue();
+            log.accept("Valor de venda: 3 escadas de caverna profunda valem " + ladders);
+            if (ladders != 3.0F) failures.merge("3 escadas de caverna profunda valem " + ladders + " em vez de 3", 1, Integer::sum);
+        }
+
         // 2 - drop swaps: whatever drops something must only take the drops of something that also drops (and the other way
         // around); only checked groups take part; in group mode nothing leaves its group; mob <-> object drops must roll
         if (SRS.settings().drops) {
@@ -248,6 +262,7 @@ public final class SelfTest {
                     + (missing.isEmpty() ? "sim" : "faltam " + missing));
             testPlayerPlaced(level, tile, failures, log);
             testGrownCrop(level, tile, failures, log);
+            testReplant(level, tile, failures, log);
         }
 
         // 3 - fire every projectile type and tick it a few times
@@ -730,7 +745,7 @@ public final class SelfTest {
             try {
                 ((RoyalEggObject) egg).spawnBoss(level, tile.x, tile.y);
                 String expected = MobSpawnRandomizer.bossReplacement("queenspider");
-                if (expected == null) expected = "queenspider";
+                if (expected == null || BossStandIn.fleesNow(expected, level)) expected = "queenspider";
                 List<String> hatched = new ArrayList<>();
                 level.entityManager.mobs.stream().filter(m -> !before.contains(m.getUniqueID())).forEach(m -> hatched.add(m.getStringID()));
                 eggLine = "ovo da rainha aranha chocou " + hatched;
@@ -760,9 +775,45 @@ public final class SelfTest {
             }
         }
         if (!idle.isEmpty()) failures.merge("substitutos que ficaram esperando levar um golpe: " + idle, 1, Integer::sum);
+
+        // Bosses that only look for players close by: summoned 960 away (or on top of the player) they must be brought within reach
+        List<String> close = new ArrayList<>();
+        for (String id : MobPools.get(Pool.BOSS)) {
+            try {
+                Mob mob = MobRegistry.getMob(MobRegistry.getMobID(id), level);
+                if (mob == null || !BossStandIn.looksClose(mob)) continue;
+                close.add(id);
+                List<String> outOfReach = new ArrayList<>();
+                for (float[] from : new float[][]{{960, 0}, {0, -960}, {-680, 680}, {0, 0}}) {
+                    mob.setPos(x + from[0], y + from[1], true);
+                    BossStandIn.placeInReach(mob, x, y);
+                    if (!BossStandIn.inReach(mob, x, y)) outOfReach.add((int) from[0] + "," + (int) from[1] + " -> " + (int) mob.getDistance(x, y));
+                }
+                if (!outOfReach.isEmpty()) failures.merge(id + " invocado fora do alcance do jogador: " + outOfReach, 1, Integer::sum);
+            } catch (Throwable e) {
+                fail(failures, id + " perto do jogador", e);
+            }
+        }
+
+        // By day a summon that would become Evil's Protector (it flees by day) summons the original
+        List<String> dayChecks = new ArrayList<>();
+        for (String id : MobPools.get(Pool.BOSS)) {
+            String to = MobSpawnRandomizer.bossReplacement(id);
+            if (to == null) continue;
+            boolean flees = BossStandIn.fleesNow(to, level);
+            MobSpawnRandomizer.Decision item = MobSpawnRandomizer.decide(id, level, () -> ReaperSpawnItem.class.getName());
+            MobSpawnRandomizer.Decision late = MobSpawnRandomizer.decide(id, level, () -> VoidWizardSpawnItem.class.getName());
+            boolean right = flees ? item == null && late == null
+                    : item != null && to.equals(item.spawnID) && late != null && id.equals(late.spawnID);
+            if (!right) failures.merge("invocacao de " + id + " (vira " + to + ") " + (flees ? "trocada mesmo fugindo agora" : "nao trocada"), 1, Integer::sum);
+            if (flees) dayChecks.add(id + " -> " + to);
+        }
+        String time = level.getWorldEntity().isNight() ? "noite" : "dia";
         log.accept("Chefes de spawn especial: " + swappable + " chefes trocam, " + summoned + " trocados ao serem invocados, " + woken
                 + " trocados ao acordar" + (hooks.isEmpty() ? "" : " (" + String.join(", ", hooks) + ")") + "; " + eggLine
-                + "; substitutos que acordam sozinhos: " + (idle.isEmpty() ? "todos" : "faltam " + idle));
+                + "; substitutos que acordam sozinhos: " + (idle.isEmpty() ? "todos" : "faltam " + idle)
+                + "; trazidos para perto do jogador: " + close + "; agora e " + time
+                + (dayChecks.isEmpty() ? ", nenhuma invocacao vira chefe que foge" : ", invocados como eles mesmos por fugirem agora: " + dayChecks));
     }
 
     /**
@@ -900,6 +951,61 @@ public final class SelfTest {
             fail(failures, "teste de plantacao madura", t);
         } finally {
             level.objectLayer.setIsPlayerPlaced(0, tile.x, tile.y, before);
+        }
+    }
+
+    /**
+     * A settler without the sapling replants a chopped tree whose drops are swapped (the replanting job the chopping adds
+     * is valid), but still needs one for the forestry zone's auto planting and for a tree that drops its own sapling.
+     */
+    private static void testReplant(Level level, Point tile, Map<String, Integer> failures, Consumer<String> log) {
+        Map<String, String> swappedSaplings = new TreeMap<>();
+        List<String> keptSaplings = new ArrayList<>();
+        for (GameObject object : ObjectRegistry.getObjects()) {
+            if (!(object instanceof ForestryJobObject)) continue;
+            String sapling = ((ForestryJobObject) object).getSaplingStringID();
+            if (sapling == null || ObjectRegistry.getObjectID(sapling) < 0) continue;
+            String key = DropRandomizer.OBJECT + object.getStringID();
+            String to = DropRandomizer.getMapping().get(key);
+            if (to != null && !to.equals(key)) swappedSaplings.putIfAbsent(sapling, object.getStringID());
+            else keptSaplings.add(sapling);
+        }
+        keptSaplings.removeAll(swappedSaplings.keySet());
+        if (swappedSaplings.isEmpty()) {
+            log.accept("Replantio: nenhuma arvore com drops trocados, aldeoes usam a muda como no jogo original");
+            return;
+        }
+        HumanMob settler = null;
+        for (String id : MobPools.get(Pool.TOWN)) {
+            Mob mob = MobRegistry.getMob(MobRegistry.getMobID(id), level);
+            if (mob instanceof HumanMob) {
+                settler = (HumanMob) mob;
+                break;
+            }
+        }
+        if (settler == null) {
+            failures.merge("replantio: nenhum aldeao para testar", 1, Integer::sum);
+            return;
+        }
+        try {
+            JobTypeHandler.TypePriority priority = settler.getJobTypeHandler().getPriority(LevelJobRegistry.getJobTypeID(PlantSaplingLevelJob.class));
+            List<String> notReplanted = new ArrayList<>();
+            for (String sapling : swappedSaplings.keySet()) {
+                int id = ObjectRegistry.getObjectID(sapling);
+                if (!new PlantSaplingLevelJob(tile.x, tile.y, id, true).getActiveJob(settler, priority, true).isValid(true)) notReplanted.add(sapling);
+            }
+            String first = swappedSaplings.keySet().iterator().next();
+            boolean autoPlant = new PlantSaplingLevelJob(tile.x, tile.y, ObjectRegistry.getObjectID(first), false).getActiveJob(settler, priority, true).isValid(true);
+            String kept = keptSaplings.isEmpty() ? null : keptSaplings.get(0);
+            boolean keptFree = kept != null && new PlantSaplingLevelJob(tile.x, tile.y, ObjectRegistry.getObjectID(kept), true).getActiveJob(settler, priority, true).isValid(true);
+            log.accept("Replantio sem muda: " + (swappedSaplings.size() - notReplanted.size()) + " de " + swappedSaplings.size()
+                    + " mudas de arvores com drops trocados; plantio automatico de " + first + " " + (autoPlant ? "NAO pede a muda" : "ainda pede a muda")
+                    + (kept == null ? "" : "; " + kept + " (drops originais) " + (keptFree ? "NAO pede a muda" : "ainda pede a muda")));
+            if (!notReplanted.isEmpty()) failures.merge("aldeao sem muda nao replanta arvores com drops trocados: " + notReplanted, 1, Integer::sum);
+            if (autoPlant) failures.merge("plantio automatico de " + first + " sem precisar da muda", 1, Integer::sum);
+            if (keptFree) failures.merge("replantio de " + kept + " (drops originais) sem precisar da muda", 1, Integer::sum);
+        } catch (Throwable t) {
+            fail(failures, "replantio de mudas", t);
         }
     }
 

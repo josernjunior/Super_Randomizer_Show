@@ -106,6 +106,8 @@ public class SuperRandomizerShow {
         ProjectileRandomizer.build();
         QuestRewardRandomizer.build();
         FishingRandomizer.build();
+        // Last, so no randomizer sees the changed value
+        ProgressionDrops.setLadderValue();
     }
 
     /** Called once the game has finished building recipes, the last step of loading. */

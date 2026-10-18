@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import necesse.engine.GameEventListener;
 import necesse.engine.GameEvents;
 import necesse.engine.events.loot.MobLootTableDropsEvent;
@@ -23,6 +24,7 @@ import necesse.inventory.InventoryItem;
 import necesse.inventory.item.Item;
 import necesse.inventory.lootTable.LootTable;
 import necesse.level.gameObject.FlowerPatchObject;
+import necesse.level.gameObject.ForestryJobObject;
 import necesse.level.gameObject.GameObject;
 import necesse.level.gameObject.SeedObject;
 import necesse.level.gameObject.SingleRockObject;
@@ -30,6 +32,7 @@ import necesse.level.gameObject.SingleRockSmall;
 import necesse.level.gameObject.WallObject;
 import necesse.level.maps.Level;
 import necesse.level.maps.levelBuffManager.LevelModifiers;
+import necesse.level.maps.levelData.jobs.PlantSaplingLevelJob;
 import srs.SRSSettings;
 import srs.core.MobPools;
 import srs.core.MobPools.Pool;
@@ -70,6 +73,8 @@ public final class DropRandomizer {
     private static final Map<String, String> mapping = new HashMap<>();
     /** Everything that could take part (key to its dropGroups entry), also when its group is off. */
     private static final Map<String, String> candidates = new HashMap<>();
+    /** Saplings of trees whose drops are swapped, which settlers replant without having one ({@link #replantsWithoutSapling}). */
+    private static final Set<String> replantSaplings = new TreeSet<>();
     private static final Map<String, Float> quantityCache = new HashMap<>();
     private static final ThreadLocal<ArrayDeque<Mob>> dying = ThreadLocal.withInitial(ArrayDeque::new);
     private static final ThreadLocal<Integer> suppress = ThreadLocal.withInitial(() -> 0);
@@ -82,9 +87,13 @@ public final class DropRandomizer {
     public static void build() {
         mapping.clear();
         candidates.clear();
+        replantSaplings.clear();
         quantityCache.clear();
         SRSSettings s = SRS.settings();
-        if (s.drops) buildMapping(s);
+        if (s.drops) {
+            buildMapping(s);
+            findReplantSaplings();
+        }
         if (s.dropQuantities) {
             Spoiler.section("2 - Drops: quantidade").add("Cada item recebe um multiplicador fixo entre " + s.dropQuantityMin
                     + " e " + s.dropQuantityMax + " (calculado pela seed + ID do item). Itens nao empilhaveis nao mudam.");
@@ -164,6 +173,33 @@ public final class DropRandomizer {
                         : "[" + labels.get(k) + "] " + idOf(k) + " -> " + idOf(to) + note);
             }
         }
+    }
+
+    /**
+     * A settler replanting a chopped tree plants the sapling it carries or finds in storage, and a tree always drops
+     * 1-2 of its own. A tree whose drops are swapped drops something else, so its sapling never gets replanted.
+     */
+    private static void findReplantSaplings() {
+        for (GameObject object : ObjectRegistry.getObjects()) {
+            if (!(object instanceof ForestryJobObject)) continue;
+            String key = OBJECT + object.getStringID();
+            String to = mapping.get(key);
+            String sapling = ((ForestryJobObject) object).getSaplingStringID();
+            if (to != null && !to.equals(key) && sapling != null) replantSaplings.add(sapling);
+        }
+        if (replantSaplings.isEmpty()) return;
+        Spoiler.section("2 - Drops: mudas que os aldeoes replantam sem ter a muda (arvores com drops trocados)")
+                .add(String.join(", ", replantSaplings));
+    }
+
+    /**
+     * PlantSaplingLevelJob patches: true when a settler plants this job's sapling without using one. Only for replanting
+     * a chopped tree (the jobs the game saves; the forestry zone's auto planting still takes saplings from storage).
+     */
+    public static boolean replantsWithoutSapling(PlantSaplingLevelJob job) {
+        if (replantSaplings.isEmpty() || job == null || !job.shouldSave()) return false;
+        GameObject sapling = job.getObject();
+        return sapling != null && replantSaplings.contains(sapling.getStringID());
     }
 
     /** The string ID in a mapping key ("mob:zombie" -> "zombie"). */

@@ -1,5 +1,6 @@
 package srs.random;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -16,6 +17,7 @@ import necesse.engine.GameEvents;
 import necesse.engine.events.loot.MobLootTableDropsEvent;
 import necesse.engine.journal.JournalEntry;
 import necesse.engine.registries.BiomeRegistry;
+import necesse.engine.registries.GameRegistry;
 import necesse.engine.registries.ItemRegistry;
 import necesse.engine.registries.JournalRegistry;
 import necesse.engine.registries.MobRegistry;
@@ -26,6 +28,7 @@ import necesse.inventory.item.Item;
 import srs.SRSSettings;
 import srs.core.MobPools;
 import srs.core.MobPools.Pool;
+import srs.core.Reflect;
 import srs.core.SRS;
 import srs.core.SeedRandom;
 import srs.core.Spoiler;
@@ -54,6 +57,9 @@ import srs.core.Spoiler;
  */
 public final class ProgressionDrops {
 
+    private static final String LADDER = "deepladderdown";
+    /** What a Deep Cave Ladder sells for (pawnbroker, trader, shipping chest, trade missions): its registered value is 20. */
+    private static final float LADDER_VALUE = 1.0F;
     /** The wiki's "Pre-Deep Cave Bosses". */
     private static final String[] PRE_DEEP_BOSSES = {"evilsprotector", "queenspider", "voidwizard", "chieftain", "swampguardian",
             "ancientvulture", "piratecaptain"};
@@ -97,7 +103,7 @@ public final class ProgressionDrops {
     }
 
     private static final Guarantee[] GUARANTEES = {
-            new Guarantee("deepladderdown", "deepladder", "1.3 - Escada de Caverna Profunda", "uma escada",
+            new Guarantee(LADDER, "deepladder", "1.3 - Escada de Caverna Profunda", "uma escada",
                     "antes das cavernas profundas", PRE_DEEP_BOSSES, false, s -> true),
             new Guarantee("dragonsouls", "dragonsouls", "1.4 - Almas dos Dragoes", "1 Almas dos Dragoes",
                     "antes de Sage and Grit", PRE_TEMPLE_BOSSES, true, s -> s.dragonSoulsDrops)};
@@ -105,6 +111,25 @@ public final class ProgressionDrops {
     private static boolean listenerAdded;
 
     private ProgressionDrops() {
+    }
+
+    /**
+     * Every Deep Cave Ladder is worth {@link #LADDER_VALUE}, so ladders that always drop can't be farmed for coins.
+     * Called after the randomizers that read item values. The game only computes values from recipes for items
+     * registered without one, which the ladder isn't, so nothing overwrites it.
+     */
+    public static void setLadderValue() {
+        int id = ItemRegistry.getItemID(LADDER);
+        if (id < 0) return;
+        try {
+            Method getElement = GameRegistry.class.getDeclaredMethod("getElement", int.class);
+            getElement.setAccessible(true);
+            Object element = getElement.invoke(ItemRegistry.instance, id);
+            Reflect.set(element, "setBrokerValue", LADDER_VALUE);
+            Reflect.set(element, "brokerValue", LADDER_VALUE);
+        } catch (Exception e) {
+            SRS.warn("Could not set the value of " + LADDER + ": " + e);
+        }
     }
 
     public static void build() {
