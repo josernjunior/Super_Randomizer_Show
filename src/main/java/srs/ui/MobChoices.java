@@ -25,7 +25,8 @@ public final class MobChoices {
 
     /** Boss mobs that are only parts of another boss and must never be offered on their own. */
     private static final Set<String> BOSS_PARTS = new HashSet<>(Arrays.asList(
-            "pestwardenbody", "crystaldragonbody", "mutanthydraneck", "mutanthydrahead", "grit", "sage"));
+            "pestwardenbody", "crystaldragonbody", "mutanthydraneck", "mutanthydrahead", "grit", "sage",
+            "corruptedpestwardenbody", "corruptedgrit", "corruptedsage"));
     /**
      * Vanilla bosses in the order they are fought: surface, caves, deep caves, then incursions.
      * Matches the game's registration order and the bosses' base health.
@@ -34,10 +35,12 @@ public final class MobChoices {
             "evilsprotector", "queenspider", "voidwizard", "chieftain", "swampguardian", "ancientvulture", "piratecaptain",
             "reaper", "cryoqueen", "thecursedcrone", "pestwarden", "sageandgrit", "fallenwizard",
             "motherslime", "nightswarm", "spiderempress", "sunlightchampion", "moonlightdancer", "crystaldragon", "mutanthydra",
+            "corruptedreaper", "corruptedcryoqueen", "corruptedpestwarden", "corruptedsageandgrit",
             "ascendedwizard", "thevoid");
-    /** Human mobs that aren't town NPCs (hostile, special or story-only helpers). */
+    /** Human mobs that aren't town NPCs (hostile, special or story-only helpers), plus the ones MobPools never swaps. */
     private static final Set<String> NOT_TOWN_NPCS = new HashSet<>(Arrays.asList(
-            "stealthbaskethuman", "possessedsettler", "unknownraider", "humanraider", "makeshiftrobotsettler"));
+            "stealthbaskethuman", "possessedsettler", "unknownraider", "humanraider", "makeshiftrobotsettler",
+            "friendlywitchhuman"));
 
     private MobChoices() {
     }

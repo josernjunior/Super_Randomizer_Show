@@ -71,6 +71,7 @@ import necesse.level.maps.biomes.FishingLootTable;
 import necesse.level.maps.biomes.FishingSpot;
 import necesse.level.maps.biomes.MobChance;
 import necesse.level.maps.biomes.MobSpawnTable;
+import necesse.level.maps.levelData.settlementData.settler.personalities.PotionSellerSettlerPersonality;
 import srs.core.MobPools;
 import srs.core.MobPools.Pool;
 import srs.core.SRS;
@@ -1081,11 +1082,16 @@ public final class SelfTest {
             Mob mob = MobRegistry.getMob(MobRegistry.getMobID(npc), level);
             try {
                 level.entityManager.addMob(mob, x, y);
+                // HumanShop.init adds the potion seller personality's slots to whatever shop the NPC has: they're its own
                 Set<String> got = new TreeSet<>();
-                for (SellingShopItem item : ((HumanShop) mob).shop.sellingShop.getItems()) got.add(item.getStringID());
+                int potionSlots = 0;
+                for (SellingShopItem item : ((HumanShop) mob).shop.sellingShop.getItems()) {
+                    if (item.getStringID().startsWith(PotionSellerSettlerPersonality.SHOP_ITEMS_PREFIX)) potionSlots++;
+                    else got.add(item.getStringID());
+                }
                 Set<String> expected = new TreeSet<>();
                 for (SellingShopItem item : ((HumanShop) MobRegistry.getMob(MobRegistry.getMobID(to))).shop.sellingShop.getItems()) expected.add(item.getStringID());
-                lines.add(npc + " vende como " + to + " " + got);
+                lines.add(npc + " vende como " + to + " " + got + " (+" + potionSlots + " vagas de pocao da personalidade)");
                 if (!got.equals(expected)) failures.merge(npc + " devia vender como " + to + " " + expected + ", vende " + got, 1, Integer::sum);
             } catch (Throwable t) {
                 fail(failures, "loja de " + npc, t);

@@ -39,6 +39,7 @@ public final class MobHealthRandomizer {
 
     static {
         HEALTH_FROM_FIGHTERS.put("sageandgrit", new String[]{"sage", "grit"});
+        HEALTH_FROM_FIGHTERS.put("corruptedsageandgrit", new String[]{"corruptedsage", "corruptedgrit"});
     }
 
     private MobHealthRandomizer() {

@@ -33,8 +33,15 @@ public final class MobPools {
 
     static {
         STARTER_FIGHTERS.put("sageandgrit", new String[]{"sage", "grit"});
+        STARTER_FIGHTERS.put("corruptedsageandgrit", new String[]{"corruptedsage", "corruptedgrit"});
         STARTER_FIGHTERS.put("nightswarm", new String[]{"nightswarmbat"});
     }
+
+    /**
+     * Town NPCs whose own spawn casts them to their class through a whitelisted caller (the witch cabin's
+     * Preset.addMob), so a swap would crash world generation.
+     */
+    private static final Set<String> NEVER_TOWN = new HashSet<>(Collections.singletonList("friendlywitchhuman"));
 
     private static final Map<Pool, List<String>> pools = new HashMap<>();
     private static final Map<String, Pool> poolOf = new HashMap<>();
@@ -82,7 +89,7 @@ public final class MobPools {
             Pool pool = null;
             if (bossPool.contains(id) && MobRegistry.isBossMob(numericID)) {
                 pool = Pool.BOSS;
-            } else if (townPool.contains(id) && mob instanceof HumanMob) {
+            } else if (townPool.contains(id) && mob instanceof HumanMob && !NEVER_TOWN.contains(id)) {
                 pool = Pool.TOWN;
             } else if (mob.isCritter && !mob.isHostile && !MobRegistry.isBossMob(numericID)) {
                 pool = Pool.CRITTER;

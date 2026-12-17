@@ -3,6 +3,7 @@ package srs;
 import necesse.engine.modLoader.ModSettings;
 import necesse.engine.save.LoadData;
 import necesse.engine.save.SaveData;
+import srs.core.SRS;
 
 /**
  * Everything the player can configure. Persisted by Necesse to cfg/mods/<modid>.cfg under SETTINGS { ... }.
@@ -11,6 +12,11 @@ import necesse.engine.save.SaveData;
 public class SRSSettings extends ModSettings {
 
     public static final String DEFAULT_BOSS_POOL = "evilsprotector,queenspider,voidwizard,chieftain,swampguardian,ancientvulture,"
+            + "piratecaptain,reaper,cryoqueen,thecursedcrone,pestwarden,sageandgrit,fallenwizard,motherslime,nightswarm,"
+            + "spiderempress,sunlightchampion,moonlightdancer,crystaldragon,mutanthydra,"
+            + "corruptedreaper,corruptedcryoqueen,corruptedpestwarden,corruptedsageandgrit";
+    /** The default boss pool up to 0.7.5.0 (Necesse 1.3.3), before the deep cave incursions got their corrupted bosses. */
+    private static final String OLD_DEFAULT_BOSS_POOL = "evilsprotector,queenspider,voidwizard,chieftain,swampguardian,ancientvulture,"
             + "piratecaptain,reaper,cryoqueen,thecursedcrone,pestwarden,sageandgrit,fallenwizard,motherslime,nightswarm,"
             + "spiderempress,sunlightchampion,moonlightdancer,crystaldragon,mutanthydra";
     public static final String DEFAULT_TOWN_NPC_POOL = "human,farmerhuman,blacksmithhuman,guardhuman,magehuman,gunsmithhuman,"
@@ -320,6 +326,8 @@ public class SRSSettings extends ModSettings {
         mobSpawnTownNPCs = data.getBoolean("mobSpawnTownNPCs", mobSpawnTownNPCs, false);
         mobSpawnAnimals = data.getBoolean("mobSpawnAnimals", mobSpawnAnimals, false);
         bossPool = data.getSafeString("bossPool", bossPool, false);
+        // Necesse 1.4 incursions summon the corrupted bosses instead: an untouched old default pool gets them too
+        if (SRS.parseList(bossPool).equals(SRS.parseList(OLD_DEFAULT_BOSS_POOL))) bossPool = DEFAULT_BOSS_POOL;
         townNPCPool = data.getSafeString("townNPCPool", townNPCPool, false);
 
         drops = data.getBoolean("drops", drops, false);
