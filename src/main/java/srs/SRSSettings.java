@@ -208,6 +208,11 @@ public class SRSSettings extends ModSettings {
     public boolean fishingCatches = true;
     public String fishingCatchesMode = "fish";
 
+    // 19 - World generation
+    public boolean worldGen = false;
+    public String worldGenMode = "respectful";
+    public float worldGenDensity = 0.3F;
+
     // General
     public String excludeMobs = "";
     public String excludeItems = "";
@@ -317,6 +322,10 @@ public class SRSSettings extends ModSettings {
         data.addFloat("fishingRodPowerMax", fishingRodPowerMax, "Multiplicador maximo do poder das varas");
         data.addBoolean("fishingCatches", fishingCatches, "18 - Pesca: randomiza o que e pescado");
         data.addSafeString("fishingCatchesMode", fishingCatchesMode, "fish = cada peixe vira outro peixe | all = cada coisa pescada vira um item qualquer do jogo");
+
+        data.addBoolean("worldGen", worldGen, "19 - Mundo: randomiza a geracao das areas novas da superficie e das cavernas");
+        data.addSafeString("worldGenMode", worldGenMode, "total = caos total, ignora cavernas, entradas, baus e vilas | respectful = caos respeitoso, mantem o desenho do mundo | category = cada bloco vira outro da mesma categoria | walls = so paredes e rochas");
+        data.addFloat("worldGenDensity", worldGenDensity, "19 - Mundo, so no caos total: chance de cada bloco ter um objeto (0.0 a 0.9)");
 
         data.addSafeString("excludeMobs", excludeMobs, "IDs de mobs que nunca devem ser randomizados (separados por virgula)");
         data.addSafeString("excludeItems", excludeItems, "IDs de itens que nunca devem ser randomizados (separados por virgula)");
@@ -449,6 +458,15 @@ public class SRSSettings extends ModSettings {
         fishingRodPowerMax = data.getFloat("fishingRodPowerMax", fishingRodPowerMax, false);
         fishingCatches = data.getBoolean("fishingCatches", fishingCatches, false);
         fishingCatchesMode = data.getSafeString("fishingCatchesMode", fishingCatchesMode, false);
+
+        worldGen = data.getBoolean("worldGen", worldGen, false);
+        worldGenMode = data.getSafeString("worldGenMode", worldGenMode, false);
+        if (!"total".equals(worldGenMode) && !"respectful".equals(worldGenMode)
+                && !"category".equals(worldGenMode) && !"walls".equals(worldGenMode)) {
+            worldGenMode = "respectful";
+        }
+        worldGenDensity = data.getFloat("worldGenDensity", worldGenDensity, false);
+        worldGenDensity = Math.max(0F, Math.min(0.9F, worldGenDensity));
 
         excludeMobs = data.getSafeString("excludeMobs", excludeMobs, false);
         excludeItems = data.getSafeString("excludeItems", excludeItems, false);

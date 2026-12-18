@@ -171,7 +171,8 @@ public class SRSCommand extends ModularChatCommand {
                 log.add(" 17 Recompensas: " + onOff(s.questRewards) + " (Mestre Anciao " + onOff(s.questRewardsElder)
                         + ", diario de aventura " + onOff(s.questRewardsJournal) + ")"
                         + " | 18 Pesca: iscas " + onOff(s.fishingBaitPower) + ", varas " + onOff(s.fishingRodPower)
-                        + ", pescaria " + onOff(s.fishingCatches) + " (" + s.fishingCatchesMode + ")");
+                        + ", pescaria " + onOff(s.fishingCatches) + " (" + s.fishingCatchesMode + ")"
+                        + " | 19 Mundo: " + onOff(s.worldGen) + " (" + s.worldGenMode + ")");
                 if (!pending().fingerprint().equals(s.fingerprint())) {
                     log.add("Ha mudancas salvas no arquivo que so valem depois de reiniciar (seed salva: " + pending().seed + ").");
                 }
