@@ -58,6 +58,18 @@ public class SRSConfigForm extends Form {
             {"items", "Ícones de itens", "Item icons"}, {"mobs", "Mobs e NPCs", "Mobs and NPCs"},
             {"player/armor", "Armaduras e cosméticos", "Armor and cosmetics"}, {"player/weapons", "Armas (na mão)", "Weapons (in hand)"},
             {"player/holditems", "Itens segurados", "Held items"}, {"player/hair", "Cabelos", "Hair"}, {"projectiles", "Projéteis", "Projectiles"}};
+    // Texture groups (keys of VisualGroups.KEYS), listed after the folders in the same list
+    private static final String[][] VISUAL_GROUPS = {
+            {"trees", "Árvores e mudas", "Trees and saplings"}, {"plants", "Plantas, plantações e grama", "Plants, crops and grass"},
+            {"rocks", "Rochas, minérios e cristais", "Rocks, ores and crystals"}, {"walls", "Paredes, colunas e cercas", "Walls, columns and fences"},
+            {"furniture", "Móveis, baús e tapetes", "Furniture, chests and carpets"}, {"lights", "Iluminação", "Lights"},
+            {"stations", "Estações de trabalho", "Crafting stations"}, {"decor", "Decoração (quadros, estátuas...)", "Decoration (paintings, statues...)"},
+            {"traps", "Armadilhas, mecanismos e passagens", "Traps, mechanisms and passages"}, {"terrain", "Chão natural dos biomas", "Natural biome ground"},
+            {"floors", "Pisos e caminhos construídos", "Built floors and paths"}, {"liquids", "Líquidos (água, lava, gosma)", "Liquids (water, lava, ooze)"},
+            {"particles", "Partículas e efeitos", "Particles and effects"}, {"icons", "Ícones (efeitos, conquistas, mapa...)", "Icons (buffs, achievements, map...)"},
+            {"look", "Aparência do jogador (olhos, rosto, pele)", "Player look (eyes, face, skin)"}};
+    /** Every box of "What to swap": folders first, then groups, all in visualFolders. */
+    private static final String[][] VISUAL_ENTRIES = concat(VISUAL_FOLDERS, VISUAL_GROUPS);
     private static final String[][] DROP_GROUPS = {
             {"enemies", "Inimigos", "Enemies"}, {"bosses", "Chefes", "Bosses"}, {"critters", "Bichos", "Critters"},
             {"animals", "Animais", "Animals"}, {"rocks", "Rochas", "Rocks"}, {"trees", "Árvores", "Trees"},
@@ -405,10 +417,20 @@ public class SRSConfigForm extends Form {
                 s -> s.enchantScrollsMax, (s, v) -> s.enchantScrollsMax = v);
 
         section(t("13 - Visuais", "13 - Visuals"));
-        check(0, t("Trocar as texturas (um mob vira outro mob inteiro, um capacete vira outro capacete...)",
-                "Swap textures (a mob becomes another whole mob, a helmet becomes another helmet...)"), s -> s.visuals, (s, v) -> s.visuals = v, null);
+        check(0, t("Trocar as texturas", "Swap textures"), s -> s.visuals, (s, v) -> s.visuals = v, null);
+        Map<String, String> visualModes = new LinkedHashMap<>();
+        visualModes.put("any", t("Trocar com qualquer um", "Swap with any of them"));
+        visualModes.put("anyresize", t("Trocar com qualquer um redimensionando", "Swap with any of them, resizing"));
+        visualModes.put("groups", t("Trocar entre grupos", "Swap within groups"));
+        dropdown(1, modeText, visualModes, s -> s.visualMode, (s, v) -> s.visualMode = v, () -> edit.visuals || edit.funnyBuggedSwap);
+        label(1, t("Qualquer um: as texturas marcadas trocam entre si sem olhar o tamanho, e a imagem nova fica cortada ou com sobra vazia. "
+                        + "Redimensionando: a imagem nova aumenta ou diminui para caber na original. "
+                        + "Entre grupos: cada item da lista só troca com ele mesmo, e só entre imagens do mesmo tamanho.",
+                "Any: the checked textures swap among themselves whatever their size, and the new picture is cut or leaves empty space. "
+                        + "Resizing: the new picture grows or shrinks to fit the original. "
+                        + "Within groups: each entry of the list only swaps within itself, and only between pictures of the same size."));
         label(1, t("O que trocar:", "What to swap:"));
-        listChecks(2, Lang.pairs(VISUAL_FOLDERS), s -> s.visualFolders, (s, v) -> s.visualFolders = v, () -> edit.visuals);
+        listChecks(2, Lang.pairs(VISUAL_ENTRIES), s -> s.visualFolders, (s, v) -> s.visualFolders = v, () -> edit.visuals);
         flow.next(4);
         check(0, t("Troca Bugada Divertida: as partes dos mobs trocam separadas (ex.: slime com braços de zumbi). Funciona mesmo com os visuais desligados.",
                 "Funny Bugged Swap: mob parts swap separately (e.g. a slime with zombie arms). Works even with visuals off."),
@@ -672,6 +694,13 @@ public class SRSConfigForm extends Form {
     private static String[][] numbered(String[][] entries) {
         String[][] out = new String[entries.length][];
         for (int i = 0; i < entries.length; i++) out[i] = new String[]{entries[i][0], (i + 1) + ". " + entries[i][1]};
+        return out;
+    }
+
+    private static String[][] concat(String[][] first, String[][] second) {
+        String[][] out = new String[first.length + second.length][];
+        System.arraycopy(first, 0, out, 0, first.length);
+        System.arraycopy(second, 0, out, first.length, second.length);
         return out;
     }
 

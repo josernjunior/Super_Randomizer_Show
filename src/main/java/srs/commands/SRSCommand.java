@@ -164,7 +164,7 @@ public class SRSCommand extends ModularChatCommand {
                 log.add(" 9 Critico: " + onOff(s.critChance) + " | 10 Bonus conjunto: " + onOff(s.armorSetBonuses) + " (" + s.armorSetBonusMode + ")"
                         + " | 11 Efeitos: " + onOff(s.equipmentEffects) + " (" + s.equipmentEffectsMode + ")"
                         + " | 12 % dano equip.: " + onOff(s.equipmentDamage) + ", pergaminhos " + onOff(s.enchantScrolls));
-                log.add(" 13 Visuais: " + onOff(s.visuals) + " (Troca Bugada Divertida: " + onOff(s.funnyBuggedSwap) + ", rotacao: " + onOff(s.visualRotation) + ")"
+                log.add(" 13 Visuais: " + onOff(s.visuals) + " (modo " + s.visualMode + "; Troca Bugada Divertida: " + onOff(s.funnyBuggedSwap) + ", rotacao: " + onOff(s.visualRotation) + ")"
                         + " | 14 Projeteis: " + onOff(s.projectiles) + " (velocidade " + onOff(s.projectileSpeed) + ")"
                         + " | 15 Traducoes: " + onOff(s.translations) + " (" + s.translationMode + ") | 16 Sons: " + onOff(s.sounds)
                         + " (rotacao: " + onOff(s.soundRotation) + ")");

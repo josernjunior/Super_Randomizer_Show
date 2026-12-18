@@ -22,7 +22,10 @@ public class SRSSettings extends ModSettings {
     public static final String DEFAULT_TOWN_NPC_POOL = "human,farmerhuman,blacksmithhuman,guardhuman,magehuman,gunsmithhuman,"
             + "alchemisthuman,hunterhuman,elderhuman,anglerhuman,pawnbrokerhuman,animalkeeperhuman,stylisthuman,"
             + "piratehuman,explorerhuman,minerhuman,traderhuman";
-    public static final String DEFAULT_VISUAL_FOLDERS = "mobs,projectiles";
+    public static final String DEFAULT_VISUAL_FOLDERS = "items,mobs,player/armor,player/weapons,player/holditems,player/hair,projectiles,"
+            + "trees,plants,rocks,walls,furniture,lights,stations,decor,traps,terrain,floors,liquids,particles,icons,look";
+    /** What the visuals defaulted to before the extra groups: an untouched old cfg gets the new default. */
+    private static final String OLD_DEFAULT_VISUAL_FOLDERS = "mobs,projectiles";
     public static final String DEFAULT_SOUND_CATEGORIES = "music,animals,creatures,environment,weather,weapons,impacts,interface,bosses,other";
     public static final String DEFAULT_DROP_GROUPS = "enemies,bosses,critters,animals,rocks,trees,plants,walls";
 
@@ -168,7 +171,10 @@ public class SRSSettings extends ModSettings {
 
     // 13 - Visuals
     public boolean visuals = true;
+    /** Folders (items, mobs...) and groups (VisualGroups.KEYS) whose textures swap. */
     public String visualFolders = DEFAULT_VISUAL_FOLDERS;
+    /** any, anyresize or groups. */
+    public String visualMode = "groups";
     public boolean funnyBuggedSwap = true;
     public boolean visualRotation = true;
 
@@ -280,8 +286,9 @@ public class SRSSettings extends ModSettings {
         data.addFloat("enchantScrollsMin", enchantScrollsMin, "Multiplicador minimo dos encantamentos");
         data.addFloat("enchantScrollsMax", enchantScrollsMax, "Multiplicador maximo dos encantamentos");
 
-        data.addBoolean("visuals", visuals, "13 - Troca texturas entre itens, armaduras, armas, mobs, NPCs, cosmeticos (so entre imagens do mesmo tamanho)");
-        data.addSafeString("visualFolders", visualFolders, "Pastas de textura que participam (separadas por virgula)");
+        data.addBoolean("visuals", visuals, "13 - Troca as texturas (itens, mobs, armaduras, objetos, chao, particulas, icones...)");
+        data.addSafeString("visualFolders", visualFolders, "Pastas e grupos que participam (separados por virgula): items,mobs,player/armor,player/weapons,player/holditems,player/hair,projectiles,trees,plants,rocks,walls,furniture,lights,stations,decor,traps,terrain,floors,liquids,particles,icons,look");
+        data.addSafeString("visualMode", visualMode, "any = troca com qualquer um, sem ajustar o tamanho (a imagem fica cortada ou com sobra vazia) | anyresize = troca com qualquer um e redimensiona para o tamanho da original | groups = cada pasta ou grupo so troca com ele mesmo, so entre imagens do mesmo tamanho");
         data.addBoolean("funnyBuggedSwap", funnyBuggedSwap, "13b - Troca Bugada Divertida: as partes dos mobs trocam separadas (ex.: slime com bracos de zumbi). Funciona mesmo com visuals desligado");
         data.addBoolean("visualRotation", visualRotation, "13c - A seed gera 3 opcoes de troca de visual, que se alternam a cada 6 minutos de jogo");
 
@@ -410,6 +417,11 @@ public class SRSSettings extends ModSettings {
 
         visuals = data.getBoolean("visuals", visuals, false);
         visualFolders = data.getSafeString("visualFolders", visualFolders, false);
+        // Before the extra groups (a cfg without visualMode) the default was mobs and projectiles: an untouched old default gets every box
+        if (!data.hasLoadDataByName("visualMode") && SRS.parseList(visualFolders).equals(SRS.parseList(OLD_DEFAULT_VISUAL_FOLDERS))) {
+            visualFolders = DEFAULT_VISUAL_FOLDERS;
+        }
+        visualMode = data.getSafeString("visualMode", visualMode, false);
         funnyBuggedSwap = data.getBoolean("funnyBuggedSwap", funnyBuggedSwap, false);
         visualRotation = data.getBoolean("visualRotation", visualRotation, false);
 

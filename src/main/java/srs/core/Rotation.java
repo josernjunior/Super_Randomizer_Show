@@ -14,6 +14,8 @@ public final class Rotation {
 
     /** The variant (0 to VARIANTS - 1) in use at this world play time. */
     public static int variantAt(long worldTime) {
+        // Developer test (-Dsrs.visualTest=<seconds>): switch every few seconds of real time
+        if (srs.random.VisualSelfTest.enabled()) return (int) ((System.currentTimeMillis() / srs.random.VisualSelfTest.period()) % VARIANTS);
         return (int) ((worldTime / MILLIS) % VARIANTS);
     }
 
