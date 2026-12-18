@@ -32,11 +32,18 @@ public final class VisualGroups {
             "objects/oremask", "objects/breakobjectoverlay", "objects/fertilizer", "objects/pressureplatemask", "objects/pressureplatemaskdark",
             "objects/pressureplatemasklight", "tiles/itemmask", "tiles/shoremask", "tiles/splattingmask", "tiles/splattingmaskwide",
             "tiles/breaktileoverlay", "tiles/liquidcolors", "tiles/bucket", "achievements/border", "achievements/border_mask",
-            "incursionperks/lockedperkoverlay", "player/eyes/eyecolors", "player/skin/skincolors", "player/hair/haircolors", "buffs/unknown"));
+            "incursionperks/lockedperkoverlay", "player/eyes/eyecolors", "player/skin/skincolors", "player/hair/haircolors", "buffs/unknown",
+            "buffs/mask", "items/oremask", "mobs/boatmask", "mobs/runeboundboatmask", "mobs/mountmask", "mobs/swimmask"));
 
-    /** Masks, overlays and color tables never swap, in any folder or group (the hair colors are in the hair folder). */
+    /**
+     * Masks, overlays and color tables never swap, in any folder or group (the hair colors are in the hair folder).
+     * Masks are solid white shapes the game cuts other pictures with: a helmet's hair mask (player/armor/X_hairmask),
+     * a bed's, a mount's or a burrowing boss's (X_mask), the swimming and riding masks. Drawn as a picture, one is a
+     * solid block of color (the default shoes taking a hair mask drew one behind the player), and a picture used as a
+     * mask cuts the wrong shape.
+     */
     public static boolean isTechnical(String folder, String name) {
-        return TECHNICAL.contains(folder + "/" + name);
+        return TECHNICAL.contains(folder + "/" + name) || name.endsWith("_hairmask") || name.endsWith("_mask");
     }
 
     private static final Pattern TREES = Pattern.compile(".*(tree|treestump|treestumproots|sapling)$|^bonsaitree\\d*$|^deadwood$");
