@@ -82,6 +82,7 @@ import srs.random.DropRandomizer;
 import srs.random.EnchantmentRandomizer;
 import srs.random.EquipmentRandomizer;
 import srs.random.FishingRandomizer;
+import srs.random.WorldGenPools;
 import srs.random.MobDamageRandomizer;
 import srs.random.MobHealthRandomizer;
 import srs.random.MobStatRandomizer;
@@ -636,6 +637,40 @@ public final class SelfTest {
             }
         }
         log.accept("Pesca: " + powersChanged + " de " + powerLines.size() + " poderes mudados (" + String.join(", ", powerLines) + "); " + catchLine);
+
+        // 19 - mundo: pools de tiles e objetos
+        if (WorldGenPools.active()) {
+            try {
+                for (GameObject o : WorldGenPools.objects()) {
+                    if (o.isMultiTile() || o.toolType == necesse.inventory.item.toolItem.ToolType.UNBREAKABLE || o.isIncursionExtractionObject
+                            || WorldGenPools.isProtectedObject(o)) {
+                        fail(failures, "mundo-pools", new IllegalStateException("objeto invalido no pool: " + o.getStringID()));
+                    }
+                }
+                for (String id : new String[]{"ladderdown", "deepladderdown", "dungeonentrance", "templeentrance"}) {
+                    GameObject o = necesse.engine.registries.ObjectRegistry.getObject(id);
+                    if (WorldGenPools.objects().contains(o) || !WorldGenPools.isProtectedObject(o)) {
+                        fail(failures, "mundo-pools", new IllegalStateException("nao protegido: " + id));
+                    }
+                }
+                for (necesse.level.gameTile.GameTile t : WorldGenPools.tiles()) {
+                    if (t.getStringID().equals("emptytile")) fail(failures, "mundo-pools", new IllegalStateException("emptytile no pool"));
+                }
+                for (String id : new String[]{"watertile", "lavatile"}) {
+                    if (WorldGenPools.tiles("liquid").stream().noneMatch(t -> t.getStringID().equals(id))) {
+                        fail(failures, "mundo-pools", new IllegalStateException("sem " + id + " em liquid"));
+                    }
+                }
+                for (String c : new String[]{"walls", "rocks", "plants", "trees", "traps", "signs", "chests", "furniture"}) {
+                    if (WorldGenPools.objects(c).isEmpty()) fail(failures, "mundo-pools", new IllegalStateException("categoria vazia: " + c));
+                }
+                if (WorldGenPools.chestLoot().isEmpty()) fail(failures, "mundo-pools", new IllegalStateException("sem tabelas de bau"));
+                log.accept("Mundo: " + WorldGenPools.tiles().size() + " chaos, " + WorldGenPools.objects().size() + " objetos, "
+                        + WorldGenPools.chestLoot().size() + " tabelas de bau");
+            } catch (Throwable t) {
+                fail(failures, "mundo-pools", t);
+            }
+        }
 
         String[][] bosses = MobChoices.bosses(SRS.settings().bossPool);
         String[][] npcs = MobChoices.townNPCs(SRS.settings().townNPCPool);

@@ -20,6 +20,7 @@ import srs.random.DropRandomizer;
 import srs.random.EnchantmentRandomizer;
 import srs.random.EquipmentRandomizer;
 import srs.random.FishingRandomizer;
+import srs.random.WorldGenPools;
 import srs.random.MobDamageRandomizer;
 import srs.random.MobHealthRandomizer;
 import srs.random.MobStatRandomizer;
@@ -106,6 +107,7 @@ public class SuperRandomizerShow {
         ProjectileRandomizer.build();
         QuestRewardRandomizer.build();
         FishingRandomizer.build();
+        WorldGenPools.build();
         // Last, so no randomizer sees the changed value
         ProgressionDrops.setLadderValue();
     }

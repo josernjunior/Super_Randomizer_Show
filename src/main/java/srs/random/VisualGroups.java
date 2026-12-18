@@ -99,7 +99,7 @@ public final class VisualGroups {
         return null;
     }
 
-    private static String objectGroup(String name) {
+    public static String objectGroup(String name) {
         if (name.equals("christmastree")) return "decor";
         if (TREES.matcher(name).matches()) return "trees";
         if (WALLS.matcher(name).matches()) return "walls";
@@ -112,7 +112,7 @@ public final class VisualGroups {
         return "decor";
     }
 
-    private static String tileGroup(String name) {
+    public static String tileGroup(String name) {
         String n = name.endsWith("_splat") ? name.substring(0, name.length() - 6) : name;
         // Cave rock floors are natural, even if their name says "tile"
         if (n.contains("rocktile") || n.equals("sandstonetile") || n.equals("deepsandstonetile")) return "terrain";
