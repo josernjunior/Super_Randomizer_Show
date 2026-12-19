@@ -165,6 +165,16 @@ final class ExtraAISelfTest {
             check(failures, pick(id, "noboss", all) == null, id + " nao deveria receber em noboss");
         }
         for (String mode : MODES) check(failures, pick("zombie", mode, all) != null, "zombie deveria receber em " + mode);
+        // Bosses that are static or invulnerable until they wake still get an AI (boss fighters and real bosses are not judged by it)
+        for (String id : new String[]{"reaper", "chieftain", "thecursedcrone", "corruptedreaper"}) {
+            if (template(id) == null) {
+                check(failures, false, id + " nao existe");
+                continue;
+            }
+            check(failures, pick(id, "enemies", all) != null, id + " deveria receber em enemies");
+            check(failures, pick(id, "withnpcs", all) != null, id + " deveria receber em withnpcs");
+            check(failures, pick(id, "noboss", all) == null, id + " nao deveria receber em noboss");
+        }
         // A hostile outside the journal's hostile pool that isn't a raider
         String outside = null;
         for (necesse.engine.registries.ClassIDDataContainer<Mob> c : MobRegistry.getMobs()) {
@@ -579,6 +589,8 @@ final class ExtraAISelfTest {
     private static final String[] HOOK_MOBS = {"zombie", "skeleton", "goblin", "frozendwarf"};
 
     private static void testHook(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        int cleared = clearHostiles(level, x, y, 800);
+        StringBuilder why = new StringBuilder();
         for (String id : HOOK_MOBS) {
             Mob mob = null;
             Mob human = null;
@@ -597,14 +609,18 @@ final class ExtraAISelfTest {
                 boolean haste = has(mob, ExtraAIBuffs.HASTE);
                 log.accept("IAs extras: gancho com " + id + ": alvo " + (target == null ? "nenhum" : target.getStringID()) + ", "
                         + (haste ? "ganhou" : "NAO ganhou") + " pressa em 60 serverTicks");
-                if (target == null) continue;
+                if (target == null) {
+                    why.append(id).append(": ").append(around(level, human, mob)).append(" | ");
+                    continue;
+                }
                 check(failures, haste, "xai-hook: " + id + " achou alvo e nao ganhou pressa");
                 return;
             } finally {
                 removeAll(mob, human);
             }
         }
-        check(failures, false, "xai-hook: nenhum mob de teste mirou o human");
+        log.accept("IAs extras: xai-hook falhou, " + cleared + " hostis tirados antes: " + why);
+        check(failures, false, "xai-hook: nenhum mob de teste mirou o human (" + why + ")");
     }
 
 
@@ -836,56 +852,93 @@ final class ExtraAISelfTest {
         }
     }
 
-    /** A human with Pebble Shower between a zombie (5 blocks) and another human (3 blocks): only ever aims at the hostile. */
+    /** Hostile mobs (never bosses) near the spot are removed, so a leftover one can't be the target of a test; returns how many. */
+    private static int clearHostiles(Level level, float x, float y, int range) {
+        List<Mob> found = new ArrayList<Mob>();
+        level.entityManager.streamMobsAndPlayers(x, y, range)
+                .filter(m -> !m.isPlayer && m.isHostile && !m.isBoss() && !m.removed()).forEach(found::add);
+        for (Mob m : found) m.remove();
+        return found.size();
+    }
+
+    /** What stood within 10 tiles of the human, to diagnose a test mob that never aimed at it. */
+    private static String around(Level level, Mob human, Mob... testMobs) {
+        StringBuilder sb = new StringBuilder("humano em " + Math.round(human.x) + "," + Math.round(human.y) + ";");
+        for (Mob m : testMobs) if (m != null) sb.append(" distancia a ").append(m.getStringID()).append(" ").append(Math.round(m.getDistance(human))).append(";");
+        sb.append(" mobs a menos de 10 blocos:");
+        level.entityManager.streamMobsAndPlayers(human.x, human.y, 320).filter(m -> m != human && !m.removed())
+                .forEach(m -> sb.append(" ").append(m.getStringID()).append(m.isHostile ? "(hostil)" : "").append("@").append(Math.round(m.getDistance(human))));
+        return sb.toString();
+    }
+
+    /** Real ticks of a settler with Pebble Shower: it only ever aims at the hostile, hits it with its own AI's choice, and stops with none. */
     private static void testNpc(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
-        Mob npc = null;
-        Mob zombie = null;
-        Mob other = null;
-        try {
-            npc = spawn(level, "human", x, y);
-            zombie = spawn(level, "zombie", x + 160, y);
-            other = spawn(level, "human", x - 96, y);
-            ExtraAIRuntime.force(npc, "pebbleshower");
-            int otherBefore = other.getHealth();
-            boolean badTarget = false;
-            for (int t = 0; t < 200; t++) {
-                npc.serverTick();
-                State s = ExtraAIRuntime.state(npc);
-                Mob last = s == null ? null : s.lastTarget();
-                if (last != null && !last.isHostile) badTarget = true;
+        int cleared = clearHostiles(level, x, y, 800);
+        String[] types = {"human", "guardhuman", "hunterhuman", "minerhuman"};
+        boolean proved = false;
+        StringBuilder tried = new StringBuilder();
+        for (String type : types) {
+            Mob npc = null;
+            Mob zombie = null;
+            Mob other = null;
+            try {
+                npc = spawn(level, type, x, y);
+                zombie = spawn(level, "zombie", x + 160, y);
+                zombie.canDespawn = false;
+                other = spawn(level, "human", x - 96, y);
+                ExtraAIRuntime.force(npc, "pebbleshower");
+                Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
+                boolean badTarget = false;
+                boolean aimedAtZombie = false;
+                int projectiles = 0;
+                int badDirection = 0;
+                float worst = 0;
+                for (int t = 0; t < 200; t++) {
+                    npc.serverTick();
+                    State s = ExtraAIRuntime.state(npc);
+                    Mob last = s == null ? null : s.lastTarget();
+                    if (last != null && !last.isHostile) badTarget = true;
+                    if (last == zombie) aimedAtZombie = true;
+                    for (necesse.entity.projectile.Projectile p : ownedProjectileList(level, npc)) {
+                        if (!seen.add(p)) continue;
+                        projectiles++;
+                        double want = Math.atan2(zombie.y - npc.y, zombie.x - npc.x);
+                        double got = Math.atan2(p.dy, p.dx);
+                        double diff = Math.abs(Math.toDegrees(want - got)) % 360;
+                        if (diff > 180) diff = 360 - diff;
+                        worst = Math.max(worst, (float) diff);
+                        if (diff > 30) badDirection++;
+                    }
+                }
+                tried.append(type).append(aimedAtZombie ? " mirou" : " nao mirou").append("; ");
+                if (!aimedAtZombie) continue;
+                // The zombie leaves: nothing the NPC owns may appear at all
+                removeOwnedProjectiles(level, npc);
+                seen.clear();
+                for (necesse.entity.projectile.Projectile p : ownedProjectileList(level, npc)) seen.add(p);
+                zombie.remove();
+                int after = 0;
+                for (int t = 0; t < 200; t++) {
+                    npc.serverTick();
+                    for (necesse.entity.projectile.Projectile p : ownedProjectileList(level, npc)) if (seen.add(p)) after++;
+                }
+                log.accept("IAs extras: NPC (" + type + ") com Chuva de Pedrinhas em ticks reais: mirou o zombie, " + projectiles + " projeteis, "
+                        + badDirection + " fora de 30 graus (pior " + Math.round(worst) + "), sem o zombie " + after + " projeteis novos, "
+                        + cleared + " hostis tirados antes");
+                check(failures, !badTarget, "xai-npc: o alvo da IA do NPC nao era hostil");
+                check(failures, projectiles >= 1, "xai-npc: o NPC mirou o zombie e nao atirou");
+                check(failures, badDirection == 0, "xai-npc: " + badDirection + " projeteis nao foram na direcao do zombie (pior " + Math.round(worst) + " graus)");
+                check(failures, after == 0, "xai-npc: " + after + " projeteis novos sem o zombie");
+                proved = true;
+                break;
+            } finally {
+                removeOwnedProjectiles(level, npc);
+                removeAll(npc, zombie, other);
             }
-            // Positive control: with the zombie as target the NPC does throw pebbles, and only at it
-            int before = ownedProjectiles(level, npc);
-            for (int t = 0; t < 70; t++) {
-                ExtraAIRuntime.tickWith(npc, zombie);
-                State s = ExtraAIRuntime.state(npc);
-                Mob last = s == null ? null : s.lastTarget();
-                if (last != null && !last.isHostile) badTarget = true;
-            }
-            int thrown = ownedProjectiles(level, npc) - before;
-            removeOwnedProjectiles(level, npc);
-            zombie.remove();
-            // Another hostile mob left on the level may be a legitimate target: a throw is only wrong without any target
-            int withoutZombie = 0;
-            int prev = 0;
-            for (int t = 0; t < 200; t++) {
-                npc.serverTick();
-                State s2 = ExtraAIRuntime.state(npc);
-                Mob l2 = s2 == null ? null : s2.lastTarget();
-                if (l2 != null && !l2.isHostile) badTarget = true;
-                int now = (int) ownedProjectileList(level, npc).stream().filter(p -> !p.removed()).count();
-                if (now > prev && l2 == null) withoutZombie += now - prev;
-                prev = now;
-            }
-            int otherLost = otherBefore - other.getHealth();
-            log.accept("IAs extras: NPC com Chuva de Pedrinhas: " + thrown + " projetil com o zombie, " + withoutZombie + " sem alvo, alvo errado " + badTarget + ", o outro human perdeu " + otherLost);
-            check(failures, !badTarget, "xai-npc: o alvo da IA do NPC nao era hostil");
-            check(failures, thrown >= 1, "xai-npc: o NPC nao atirou no zombie (" + thrown + ")");
-            check(failures, withoutZombie == 0, "xai-npc: " + withoutZombie + " projeteis sem alvo");
-            check(failures, otherLost == 0, "xai-npc: o outro human perdeu " + otherLost);
-        } finally {
-            removeOwnedProjectiles(level, npc);
-            removeAll(npc, zombie, other);
+        }
+        if (!proved) {
+            log.accept("IAs extras: xai-npc: nenhum tipo de NPC mirou o zombie com a propria IA (" + tried + ")");
+            check(failures, false, "xai-npc: nenhum NPC testado mirou o zombie com a propria IA: " + tried);
         }
     }
 
@@ -931,6 +984,8 @@ final class ExtraAISelfTest {
     }
 
     private static void testHookSpawn(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        int cleared = clearHostiles(level, x, y, 800);
+        StringBuilder why = new StringBuilder();
         for (String id : HOOK_MOBS) {
             Mob mob = null;
             Mob human = null;
@@ -949,7 +1004,10 @@ final class ExtraAISelfTest {
                     shots = ownedProjectiles(level, mob);
                 }
                 log.accept("IAs extras: gancho com projetil, " + id + ": alvo " + (target == null ? "nenhum" : target.getStringID()) + ", " + shots + " projetil");
-                if (target == null) continue;
+                if (target == null) {
+                    why.append(id).append(": ").append(around(level, human, mob)).append(" | ");
+                    continue;
+                }
                 check(failures, shots > 0, "xai-hook-spawn: " + id + " mirou e nao lancou projetil");
                 return;
             } finally {
@@ -957,7 +1015,8 @@ final class ExtraAISelfTest {
                 removeAll(mob, human);
             }
         }
-        check(failures, false, "xai-hook-spawn: nenhum mob de teste mirou o human");
+        log.accept("IAs extras: xai-hook-spawn falhou, " + cleared + " hostis tirados antes: " + why);
+        check(failures, false, "xai-hook-spawn: nenhum mob de teste mirou o human (" + why + ")");
     }
 
     // ===== Task 5: movement =====

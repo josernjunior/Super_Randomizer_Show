@@ -75,7 +75,8 @@ public final class ExtraAIAssign {
         if (MobPools.fighters(id) != null) return Kind.NONE;
         if (template instanceof ReturnPortalMob || template instanceof TrainingDummyMob || template instanceof BannerOfWarDummyMob
                 || template instanceof AscendedPylonDummyMob) return Kind.NONE;
-        if (isStaticFlag(template) || !template.canTakeDamage()) return Kind.NONE;
+        // Real bosses (and boss fighters) are static or invulnerable until they wake, so only the rest is judged by it
+        if (!template.isBoss() && !fighter && (isStaticFlag(template) || !template.canTakeDamage())) return Kind.NONE;
         Pool pool = MobPools.poolOf(id);
         if (pool == Pool.CRITTER || pool == Pool.ANIMAL) return Kind.NONE;
         if (template.isBoss() || fighter) return Kind.BOSS;
