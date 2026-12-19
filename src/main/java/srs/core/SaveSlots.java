@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
 import java.text.DateFormat;
 import java.util.Date;
@@ -42,12 +43,32 @@ public final class SaveSlots {
 
     public SaveSlots(File dir) {
         this.dir = dir;
+        cleanStaleTemps();
     }
 
+    /** Removes the temp files a crashed write left behind. */
+    private void cleanStaleTemps() {
+        for (int n = 1; n <= COUNT; n++) {
+            File t = tmpFile(n);
+            if (t.exists()) t.delete();
+        }
+    }
+
+    private File tmpFile(int n) {
+        return new File(dir, SRS.modID() + "-save" + n + ".cfg.tmp");
+    }
+
+    private static void checkRange(int n) {
+        if (n < 1 || n > COUNT) throw new IllegalArgumentException("slot " + n + " outside 1.." + COUNT);
+    }
+
+    /** The slot's file. Throws IllegalArgumentException outside 1..COUNT (the screen never calls it that way). */
     public File file(int n) {
+        checkRange(n);
         return new File(dir, SRS.modID() + "-save" + n + ".cfg");
     }
 
+    /** Reads a slot. Throws IllegalArgumentException outside 1..COUNT, touching no file. */
     public Slot read(int n) {
         File f = file(n);
         if (!f.isFile()) return new Slot(State.EMPTY, null, null, null);
@@ -67,23 +88,33 @@ public final class SaveSlots {
         return new Slot(State.UNREADABLE, null, null, null);
     }
 
+    /** Writes a slot through a temp file; false when it fails (no temp file is left, the old content stays). Throws IllegalArgumentException outside 1..COUNT. */
     public boolean write(int n, SRSSettings s, boolean portuguese) {
+        checkRange(n);
+        File tmp = tmpFile(n);
+        boolean moved = false;
         try {
             String name = Presets.matchName(s, portuguese).replace('\n', ' ').replace('\r', ' ');
             String date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date()).replace('\n', ' ');
             String text = "nome=" + name + "\ndata=" + date + "\n" + s.toScript();
             if (!dir.isDirectory() && !dir.mkdirs()) return false;
             File target = file(n);
-            File tmp = new File(dir, target.getName() + ".tmp");
             Files.write(tmp.toPath(), text.getBytes(StandardCharsets.UTF_8));
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            moved = true;
             return true;
         } catch (IOException | RuntimeException e) {
             return false;
+        } finally {
+            if (!moved) tmp.delete();
         }
     }
 
-    /** Deletes the slot's file. An already empty slot counts as deleted. */
+    /** Deletes the slot's file. An already empty slot counts as deleted. Throws IllegalArgumentException outside 1..COUNT. */
     public boolean delete(int n) {
         File f = file(n);
         return !f.exists() || f.delete();

@@ -105,7 +105,7 @@ public class SRSConfigForm extends Form {
     private ConfirmationForm ownDialog;
     private ChoiceDialog choiceDialog;
     private final SaveSlots slots = new SaveSlots();
-    /** Tab 21 in slot choosing mode: the preset waiting to be applied after the player picks where to save. */
+    /** Tab PD in slot choosing mode: the preset waiting to be applied after the player picks where to save. */
     private Presets.Preset pendingPreset;
 
     /** The component shown in the mods menu: this form plus its tabs. */
@@ -229,6 +229,9 @@ public class SRSConfigForm extends Form {
         visible = false;
         visibleEnd = 0;
         flow = new FormFlow(5);
+
+        section(t("PD - Pré-Definições", "PD - Presets"));
+        presetsTab();
 
         section(t("1 - Aparecimento de mobs", "1 - Mob spawns"));
         check(0, t("Trocar onde inimigos, bichos, NPCs e chefes aparecem", "Swap where enemies, critters, NPCs and bosses spawn"),
@@ -532,9 +535,6 @@ public class SRSConfigForm extends Form {
         text(0, t("Itens que nunca devem ser trocados (IDs separados por vírgula):", "Items that must never be swapped (comma-separated IDs):"),
                 s -> s.excludeItems, (s, v) -> s.excludeItems = v);
 
-        section(t("21 - Pré-definições", "21 - Presets"));
-        presetsTab();
-
         if (visible) visibleEnd = flow.next();
         content.setContentBox(new java.awt.Rectangle(content.getWidth(), visibleEnd + 10));
         content.setScrollY(0);
@@ -803,7 +803,7 @@ public class SRSConfigForm extends Form {
         for (Runnable r : refreshers) r.run();
     }
 
-    // ===== Tab 21: presets and save slots =====
+    // ===== Tab PD: presets and save slots =====
 
     /** Every decision lives in Presets/SaveSlots; this only draws the buttons and asks for confirmations. */
     private void presetsTab() {
@@ -846,6 +846,7 @@ public class SRSConfigForm extends Form {
     /** Two columns of buttons: the name on the button, the summary in gray under it (name and summary are also the button's tooltip). */
     private void presetButtons(List<Presets.Preset> list) {
         boolean pt = Lang.portuguese();
+        Presets.Preset chosen = list.isEmpty() ? null : (list.get(0).chaos ? Presets.matchingChaos(edit) : Presets.matchingDifficulty(edit));
         int columnWidth = width(0) / 2;
         for (int i = 0; i < list.size(); i += 2) {
             int y = flow.next();
@@ -854,7 +855,7 @@ public class SRSConfigForm extends Form {
                 Presets.Preset preset = list.get(i + c);
                 int x = x(0) + c * columnWidth;
                 FormTextButton button = content.addComponent(new FormTextButton(preset.name(pt), preset.name(pt) + ": " + preset.summary(pt), x, y,
-                        columnWidth - 10, FormInputSize.SIZE_32, ButtonColor.BASE));
+                        columnWidth - 10, FormInputSize.SIZE_32, preset == chosen ? ButtonColor.GREEN : ButtonColor.BASE));
                 button.onClicked(e -> askPreset(preset));
                 FormLabel summary = content.addComponent(new FormLabel(preset.summary(pt),
                         new FontOptions(12).color(getInterfaceStyle().inactiveTextColor), -1, x + 4, y + 36, columnWidth - 18));
@@ -992,7 +993,10 @@ public class SRSConfigForm extends Form {
     }
 
     private void askDelete(int n) {
-        confirm(t("Apagar o espaço " + n + "?", "Delete slot " + n + "?"), t("Apagar", "Delete"), t("Cancelar", "Cancel"), () -> {
+        SaveSlots.Slot info = slots.read(n);
+        if (info.state == SaveSlots.State.EMPTY) return;
+        String what = info.state == SaveSlots.State.OK ? info.name : t("ilegível", "unreadable");
+        confirm(t("Apagar o espaço " + n + " (" + what + ")? Isso não pode ser desfeito.", "Delete slot " + n + " (" + what + ")? This cannot be undone."), t("Apagar", "Delete"), t("Cancelar", "Cancel"), () -> {
             boolean ok = slots.delete(n);
             rebuildKeepScroll();
             setStatus(ok ? t("Espaço " + n + " apagado.", "Slot " + n + " deleted.")

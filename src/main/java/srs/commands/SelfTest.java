@@ -3454,6 +3454,16 @@ public final class SelfTest {
             } catch (Throwable t) {
                 fail(failures, "slot-name", t);
             }
+            try {
+                testSlotTmp(failures, dir);
+            } catch (Throwable t) {
+                fail(failures, "slot-tmp", t);
+            }
+            try {
+                testSlotBounds(failures, slots, dir);
+            } catch (Throwable t) {
+                fail(failures, "slot-bounds", t);
+            }
         } finally {
             deleteTree(dir);
         }
@@ -3502,6 +3512,74 @@ public final class SelfTest {
         }
         slotCheck(failures, "slot-isolated", slots.delete(4), "delete de vazio deve dar ok");
         for (int n = 1; n <= SaveSlots.COUNT; n++) slots.delete(n);
+    }
+
+    private static void testSlotTmp(Map<String, Integer> failures, java.io.File dir) throws java.io.IOException {
+        java.io.File d = new java.io.File(dir, "tmp-test");
+        deleteTree(d);
+        d.mkdirs();
+        SaveSlots probe = new SaveSlots(d);
+        java.io.File stale = new java.io.File(d, probe.file(3).getName() + ".tmp");
+        java.nio.file.Files.write(stale.toPath(), "lixo".getBytes("UTF-8"));
+        SaveSlots slots = new SaveSlots(d);
+        slotCheck(failures, "slot-tmp", !stale.exists(), "tmp antigo nao foi removido");
+        SRSSettings s = strangeSettings();
+        slotCheck(failures, "slot-tmp", slots.write(1, s, true), "write 1");
+        String before = slots.read(1).settings.toScript();
+        slotCheck(failures, "slot-tmp", !new java.io.File(d, slots.file(1).getName() + ".tmp").exists(), "tmp sobrou apos write ok");
+        // a failed write: the target is a non-empty folder, so the move fails
+        java.io.File blocked = slots.file(2);
+        blocked.mkdirs();
+        java.io.File child = new java.io.File(blocked, "x.txt");
+        java.nio.file.Files.write(child.toPath(), "x".getBytes("UTF-8"));
+        slotCheck(failures, "slot-tmp", !slots.write(2, s, true), "write em destino impossivel deveria falhar");
+        slotCheck(failures, "slot-tmp", !new java.io.File(d, blocked.getName() + ".tmp").exists(), "tmp sobrou apos falha");
+        slotCheck(failures, "slot-tmp", child.exists(), "conteudo do destino mudou");
+        slotCheck(failures, "slot-tmp", slots.read(1).settings.toScript().equals(before), "espaco 1 mudou");
+        deleteTree(d);
+    }
+
+    private static void testSlotBounds(Map<String, Integer> failures, SaveSlots slots, java.io.File dir) {
+        java.io.File d = new java.io.File(dir, "bounds-test");
+        deleteTree(d);
+        d.mkdirs();
+        SaveSlots b = new SaveSlots(d);
+        for (int n : new int[]{0, 8, -1}) {
+            for (int op = 0; op < 4; op++) {
+                boolean threw = false;
+                try {
+                    if (op == 0) b.file(n);
+                    else if (op == 1) b.read(n);
+                    else if (op == 2) b.write(n, new SRSSettings(), true);
+                    else b.delete(n);
+                } catch (IllegalArgumentException e) {
+                    threw = true;
+                }
+                slotCheck(failures, "slot-bounds", threw, "espaco " + n + " operacao " + op + " nao foi recusada");
+            }
+        }
+        String[] left = d.list();
+        slotCheck(failures, "slot-bounds", left != null && left.length == 0, "arquivo criado fora do limite");
+        deleteTree(d);
+    }
+
+    private static void testPresetMatchHelpers(Map<String, Integer> failures) {
+        for (Presets.Preset p : Presets.difficulties()) {
+            SRSSettings s = new SRSSettings();
+            Presets.apply(p, s);
+            Presets.Preset got = Presets.matchingDifficulty(s);
+            if (got == null || !got.id.equals(p.id)) fail(failures, "pre-match-helpers", new IllegalStateException(p.id + " -> " + (got == null ? "null" : got.id)));
+        }
+        for (Presets.Preset p : Presets.chaos()) {
+            SRSSettings s = strangeSettings();
+            Presets.apply(p, s);
+            Presets.Preset got = Presets.matchingChaos(s);
+            if (got == null || !got.id.equals(p.id)) fail(failures, "pre-match-helpers", new IllegalStateException(p.id + " -> " + (got == null ? "null" : got.id)));
+        }
+        SRSSettings c = strangeSettings();
+        if (Presets.matchingDifficulty(c) != null || Presets.matchingChaos(c) != null) {
+            fail(failures, "pre-match-helpers", new IllegalStateException("config personalizada reconhecida"));
+        }
     }
 
     private static void testSlotBad(Map<String, Integer> failures, SaveSlots slots) throws java.io.IOException {
@@ -3597,6 +3675,11 @@ public final class SelfTest {
             fail(failures, "pre-name", t);
         }
         try {
+            testPresetMatchHelpers(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-match-helpers", t);
+        }
+        try {
             testPresetScript(failures);
         } catch (Throwable t) {
             fail(failures, "pre-script", t);
@@ -3621,8 +3704,8 @@ public final class SelfTest {
             {2.0F, 3.0F, 2.0F, 3.0F, 1.8F, 2.8F, 0.2F, 0.5F, 0.5F, 0.9F, 0.2F, 0.8F, 2.0F, 3.0F}};
     /** 0 = no extra AI, 1 = noboss, 2 = enemies; then free revival potion and guaranteed Dragon Souls. */
     private static final int[] DIFFICULTY_AI = {0, 0, 0, 1, 1, 2, 2, 2, 2, 2};
-    private static final boolean[] DIFFICULTY_REVIVE = {true, true, true, true, true, true, true, false, false, false};
-    private static final boolean[] DIFFICULTY_SOULS = {true, true, true, true, true, false, false, false, false, false};
+    private static final boolean[] DIFFICULTY_REVIVE = {true, true, true, true, true, true, true, false, true, true};
+    private static final boolean[] DIFFICULTY_SOULS = {true, true, true, true, true, true, true, false, true, true};
 
     private static void checkChallenge(SRSSettings s, int d, String label, Map<String, Integer> failures) {
         float[] t = DIFFICULTY_TABLE[d];

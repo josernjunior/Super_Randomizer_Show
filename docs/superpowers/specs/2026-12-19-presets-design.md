@@ -1,4 +1,4 @@
-# Tela de configuracao: aba 20 "Exceções" e aba 21 "Pré-definições"
+# Tela de configuracao: aba 20 "Exceções" e aba PD "Pré-Definições"
 
 ## Intencao
 
@@ -10,7 +10,9 @@ e 7 espacos de save.
 
 - A aba "Avançado" vira uma aba numerada: mostra "20" e, com o mouse em cima, "Exceções" ("Exceptions" em ingles).
   O conteudo nao muda (spoiler, mobs e itens que nunca trocam).
-- Aba nova "21", dica "Pré-definições" ("Presets").
+- Aba nova "PD" (dica "Pré-Definições", "Presets" em ingles), a PRIMEIRA aba (a que aparece ao abrir); as demais mantem os numeros 1 a 20.
+- A pre-definicao escolhida (a que bate com a tela) fica com o botao destacado (verde). Pocao gratis e Almas garantidas: ligadas em toda dificuldade, menos "Implacavel". "Brutal" virou "Hiper" / "Hyper".
+- Save: arquivo temporario removido se a gravacao falhar (e sobras apagadas ao abrir); espacos fora de 1..7 sao recusados; Apagar desativado em espaco vazio e a confirmacao cita o nome.
 - A tela fica larga o suficiente para as 21 abas numeradas caberem com folga.
 - **10 pre-definicoes de dificuldade**, com nomes serios, que mudam **so as opcoes de desafio** e mantem visuais, sons,
   traducoes (e o resto).
@@ -23,7 +25,7 @@ e 7 espacos de save.
 
 - `WIDTH` da tela passa de 700 para 760 e a aba numerada de 31 para 33 px: 21 x 33 + 20 x 2 = 733 px, dentro dos 752
   uteis. Todas as abas viram numeradas (nao sobra aba de largura livre).
-- Aba 21, de cima para baixo (rolavel, como as outras):
+- Aba PD, de cima para baixo (rolavel, como as outras):
   - **"Dificuldades"** (nota curta: "mudam só as opções de desafio; visuais, sons, traduções e o resto ficam"): 10
     botoes em duas colunas, cada um com o nome e um resumo de uma linha.
   - **"Caos"** (nota: "mudam tudo, menos a seed e as exceções; depois dá para aplicar uma dificuldade por cima"):
@@ -62,11 +64,11 @@ Tabela (nomes pt / en; "a–b" e o par min–max):
 | 3 | Brando / Mild | 0,6–0,8 | 0,7–0,9 | 0,7–0,9 | 1,0–1,3 | 1,0–1,8 | nao | 0,8–2,5 | 0,6–1,0 | sim | sim |
 | 4 | Equilibrado / Balanced | 0,8–1,0 | 0,8–1,2 | 0,8–1,2 | 0,8–1,2 | 0,8–1,6 | so inimigos sem chefes (`noboss`) | 0,6–2,0 | 0,8–1,2 | sim | sim |
 | 5 | Firme / Firm | 0,9–1,2 | 0,9–1,3 | 0,9–1,3 | 0,8–1,1 | 0,8–1,4 | `noboss` | 0,5–1,8 | 0,9–1,4 | sim | sim |
-| 6 | Árduo / Arduous | 1,0–1,4 | 1,0–1,5 | 1,0–1,5 | 0,7–1,0 | 0,7–1,3 | inimigos e chefes (`enemies`) | 0,4–1,6 | 1,0–1,6 | sim | nao |
-| 7 | Severo / Severe | 1,2–1,6 | 1,2–1,8 | 1,1–1,7 | 0,6–0,9 | 0,7–1,2 | `enemies` | 0,4–1,4 | 1,2–1,8 | sim | nao |
+| 6 | Árduo / Arduous | 1,0–1,4 | 1,0–1,5 | 1,0–1,5 | 0,7–1,0 | 0,7–1,3 | inimigos e chefes (`enemies`) | 0,4–1,6 | 1,0–1,6 | sim | sim |
+| 7 | Severo / Severe | 1,2–1,6 | 1,2–1,8 | 1,1–1,7 | 0,6–0,9 | 0,7–1,2 | `enemies` | 0,4–1,4 | 1,2–1,8 | sim | sim |
 | 8 | Implacável / Relentless | 1,4–1,9 | 1,4–2,1 | 1,3–2,0 | 0,5–0,8 | 0,6–1,1 | `enemies` | 0,3–1,2 | 1,4–2,2 | nao | nao |
-| 9 | Brutal / Brutal | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | nao | nao |
-| 10 | Supremo / Supreme | 2,0–3,0 | 2,0–3,0 | 1,8–2,8 | 0,2–0,5 | 0,5–0,9 | `enemies` | 0,2–0,8 | 2,0–3,0 | nao | nao |
+| 9 | Hiper / Hyper | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | sim | sim |
+| 10 | Supremo / Supreme | 2,0–3,0 | 2,0–3,0 | 1,8–2,8 | 0,2–0,5 | 0,5–0,9 | `enemies` | 0,2–0,8 | 2,0–3,0 | sim | sim |
 
 (Decisao do Claude: as faixas crescem de forma regular; "Brando" fica perto do padrao atual do mod.) O construtor
 confere, no codigo de `MobDamageRandomizer`/`MobHealthRandomizer`/`MobStatRandomizer`, como min/max agem no modo

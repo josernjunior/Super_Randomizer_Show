@@ -110,15 +110,15 @@ public final class Presets {
             new Row("d5", "Firme", "Firm", r(0.9F, 1.2F), r(0.9F, 1.3F), r(0.9F, 1.3F), r(0.8F, 1.1F), r(0.8F, 1.4F), AI_NOBOSS,
                     r(0.5F, 1.8F), r(0.9F, 1.4F), true, true),
             new Row("d6", "\u00c1rduo", "Arduous", r(1.0F, 1.4F), r(1.0F, 1.5F), r(1.0F, 1.5F), r(0.7F, 1.0F), r(0.7F, 1.3F), AI_ENEMIES,
-                    r(0.4F, 1.6F), r(1.0F, 1.6F), true, false),
+                    r(0.4F, 1.6F), r(1.0F, 1.6F), true, true),
             new Row("d7", "Severo", "Severe", r(1.2F, 1.6F), r(1.2F, 1.8F), r(1.1F, 1.7F), r(0.6F, 0.9F), r(0.7F, 1.2F), AI_ENEMIES,
-                    r(0.4F, 1.4F), r(1.2F, 1.8F), true, false),
+                    r(0.4F, 1.4F), r(1.2F, 1.8F), true, true),
             new Row("d8", "Implac\u00e1vel", "Relentless", r(1.4F, 1.9F), r(1.4F, 2.1F), r(1.3F, 2.0F), r(0.5F, 0.8F), r(0.6F, 1.1F), AI_ENEMIES,
                     r(0.3F, 1.2F), r(1.4F, 2.2F), false, false),
-            new Row("d9", "Brutal", "Brutal", r(1.6F, 2.3F), r(1.7F, 2.5F), r(1.5F, 2.3F), r(0.4F, 0.7F), r(0.6F, 1.0F), AI_ENEMIES,
-                    r(0.3F, 1.0F), r(1.6F, 2.6F), false, false),
+            new Row("d9", "Hiper", "Hyper", r(1.6F, 2.3F), r(1.7F, 2.5F), r(1.5F, 2.3F), r(0.4F, 0.7F), r(0.6F, 1.0F), AI_ENEMIES,
+                    r(0.3F, 1.0F), r(1.6F, 2.6F), true, true),
             new Row("d10", "Supremo", "Supreme", r(2.0F, 3.0F), r(2.0F, 3.0F), r(1.8F, 2.8F), r(0.2F, 0.5F), r(0.5F, 0.9F), AI_ENEMIES,
-                    r(0.2F, 0.8F), r(2.0F, 3.0F), false, false),
+                    r(0.2F, 0.8F), r(2.0F, 3.0F), true, true),
     };
 
     private static final String[][] CHAOS = {
@@ -394,22 +394,22 @@ public final class Presets {
 
     // ---- recognizing a configuration ----
 
+    /** The difficulty the settings match, or null. */
+    public static Preset matchingDifficulty(SRSSettings s) {
+        for (Preset p : DIFFICULTIES) if (matches(p, s)) return p;
+        return null;
+    }
+
+    /** The chaos level the settings match, or null. */
+    public static Preset matchingChaos(SRSSettings s) {
+        for (Preset p : CHAOS_LIST) if (matches(p, s)) return p;
+        return null;
+    }
+
     /** Name of the preset(s) the settings match: a difficulty, a chaos level, "chaos + difficulty" or "Custom". */
     public static String matchName(SRSSettings s, boolean portuguese) {
-        Preset diff = null;
-        for (Preset p : DIFFICULTIES) {
-            if (matches(p, s)) {
-                diff = p;
-                break;
-            }
-        }
-        Preset chaos = null;
-        for (Preset p : CHAOS_LIST) {
-            if (matches(p, s)) {
-                chaos = p;
-                break;
-            }
-        }
+        Preset diff = matchingDifficulty(s);
+        Preset chaos = matchingChaos(s);
         if (chaos != null && diff != null) return chaos.name(portuguese) + " + " + diff.name(portuguese);
         if (diff != null) return diff.name(portuguese);
         if (chaos != null) return chaos.name(portuguese);

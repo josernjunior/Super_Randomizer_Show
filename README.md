@@ -39,14 +39,14 @@ Mod de randomizer para **Necesse** (versão 1.4.1). Randomiza onde aparecem mobs
 No menu principal, abra **Mods**, clique em **Super Randomizer Show** e depois no botão **Configurar randomizer**, no fim do painel da direita. A tela segue o idioma do jogo: em português ela aparece em português, e em qualquer outro idioma aparece em inglês (o botão vira **Configure randomizer**). A tela de configuração tem:
 
 - a seed, com um botão **Sortear**, que pede confirmação antes de trocar;
-- uma aba para cada uma das 21 seções, na borda de cima da janela (o número da seção; passe o mouse para ver o nome); cada aba mostra só a sua seção, e quando uma opção está desligada as sub-opções dela ficam acinzentadas;
+- uma aba para cada uma das 21 seções, na borda de cima da janela (a primeira, "PD", é a das pré-definições e é a que aparece ao abrir; as outras mostram o número da seção; passe o mouse para ver o nome); cada aba mostra só a sua seção, e quando uma opção está desligada as sub-opções dela ficam acinzentadas;
 - caixas para escolher quais chefes e quais NPCs de cidade podem trocar entre si, com o nome de cada um;
 - controles deslizantes para os valores (multiplicadores, porcentagens e a chance do item aleatório) e listas para escolher os modos;
 - a aba **20 (Exceções)** com o spoiler e as listas de mobs e itens que nunca devem ser trocados;
-- a aba **21 (Pré-definições)**, descrita abaixo;
+- a aba **PD (Pré-Definições)**, a primeira, descrita abaixo;
 - os botões **Salvar**, **Restaurar padrão** (mantém a seed), **Reiniciar jogo** e **Voltar**. Se você voltar sem salvar, o jogo pergunta se quer salvar.
 
-### Pré-definições e configurações salvas (aba 21)
+### Pré-definições e configurações salvas (aba PD)
 
 Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar antes** (escolhe um dos 7 espaços e depois aplica), **Aplicar sem salvar** ou **Cancelar**. Aplicar só muda a tela: nada muda a seed, e você ainda precisa clicar em **Salvar** e reiniciar o jogo.
 
@@ -57,10 +57,10 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 3. **Brando**: o padrão do mod, sem IA extra.
 4. **Equilibrado**: o meio do caminho; liga a IA extra para inimigos (sem chefes).
 5. **Firme**: inimigos um pouco mais fortes que o normal e drops um pouco menores.
-6. **Árduo**: IA extra também nos chefes; o jogo deixa de dar as Almas dos Dragões garantidas.
+6. **Árduo**: IA extra também nos chefes.
 7. **Severo**: inimigos bem mais fortes (dano até x1,6, vida até x1,8), lojas mais caras.
-8. **Implacável**: sem Poção de Ressureição grátis, armas mais fracas, drops escassos.
-9. **Brutal**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
+8. **Implacável**: o único sem Poção de Ressureição grátis e sem as Almas dos Dragões garantidas; armas mais fracas, drops escassos.
+9. **Hiper**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
 10. **Supremo**: o extremo (dano e vida até x3,0, drops de x0,2 a x0,8, preços até x3,0).
 
 **5 caos** mudam tudo (menos a seed, o spoiler e as listas de exceções) e põem o desafio no nível Equilibrado; depois dá para aplicar uma dificuldade por cima:
@@ -73,7 +73,9 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 
 O padrão puro do mod (depois de "Restaurar padrão") é salvo como "Personalizada", porque o caos "Variação" inclui o desafio Equilibrado.
 
-**7 espaços de save** guardam a configuração da tela (com o nome automático, por exemplo "Árduo", "Caos Absoluto + Brutal" ou "Personalizada", e a data). Cada espaço tem **Salvar aqui**, **Carregar** e **Apagar**; sobrescrever, apagar e carregar com mudanças não salvas pedem confirmação, e carregar mantém a seed da tela. Os arquivos ficam ao lado do cfg do mod, `%APPDATA%\Necesse\cfg\mods\josezito.srs-save1.cfg` até `josezito.srs-save7.cfg`, e valem para todos os mundos.
+A pré-definição que bate com a configuração da tela (uma dificuldade e/ou um caos) fica com o botão em verde, para você ver qual está escolhida.
+
+**7 espaços de save** guardam a configuração da tela (com o nome automático, por exemplo "Árduo", "Caos Absoluto + Hiper" ou "Personalizada", e a data). Cada espaço tem **Salvar aqui**, **Carregar** e **Apagar** (os dois últimos ficam desativados num espaço vazio, e Apagar mostra o nome do que será apagado); sobrescrever, apagar e carregar com mudanças não salvas pedem confirmação, e carregar mantém a seed da tela. Os arquivos ficam ao lado do cfg do mod, `%APPDATA%\Necesse\cfg\mods\josezito.srs-save1.cfg` até `josezito.srs-save7.cfg`, e valem para todos os mundos. O jogo grava num arquivo temporário e só então troca o arquivo do espaço (se a gravação falhar, o save anterior continua intacto e nenhum `.tmp` fica; sobras de uma queda são apagadas ao abrir a tela). Só existem os espaços 1 a 7.
 
 ### Pelo arquivo
 
