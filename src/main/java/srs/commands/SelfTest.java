@@ -3842,6 +3842,7 @@ public final class SelfTest {
                 if (!get(f, fromDefault).equals(get(f, s))) fail(failures, "pre-chaos", new IllegalStateException(p.id + " guardou " + f.getName() + " de antes"));
             }
             if ("c2".equals(p.id)) {
+                if (!s.sounds || !s.soundRotation) fail(failures, "pre-chaos", new IllegalStateException("c2 sem a randomizacao de sons ligada"));
                 for (java.lang.reflect.Field f : settingFields()) {
                     String n = f.getName();
                     if (Presets.CHALLENGE_FIELDS.contains(n) || n.equals("seed") || n.equals("excludeMobs") || n.equals("excludeItems") || n.equals("spoilerLog")) continue;

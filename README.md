@@ -52,16 +52,16 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 
 **10 dificuldades** mudam só as opções de desafio (dano, vida, defesa e empurrão de inimigos e chefes, dano das armas, IA extra, quantidade dos drops, preços das lojas, Poção de Ressureição grátis e Almas dos Dragões garantidas). Visuais, sons, traduções e o resto ficam como estão:
 
-1. **Tranquilo**: inimigos fracos (dano x0,3-0,4), armas fortes, drops e ajudas generosos, lojas baratas.
-2. **Leve**: um degrau acima do Tranquilo, ainda com muita folga.
-3. **Brando**: um degrau abaixo do padrão, sem IA extra.
+1. **Tranquila**: inimigos fracos (dano x0,3-0,4), armas fortes, drops e ajudas generosos, lojas baratas.
+2. **Leve**: um degrau acima da Tranquila, ainda com muita folga.
+3. **Branda**: um degrau abaixo do padrão, sem IA extra.
 4. **Equilibrado**: o padrão do mod (dano x0,6-0,8, vida x0,8-1,2, armas x0,8-1,8, drops x0,4-2,5, lojas e IA extra desligadas).
 5. **Firme**: inimigos um pouco mais fortes que o normal (dano x0,8-1,0), drops um pouco menores e IA extra para inimigos (sem chefes).
 6. **Árduo**: IA extra também nos chefes.
-7. **Severo**: inimigos bem mais fortes (dano até x1,6, vida até x1,8), lojas mais caras.
+7. **Severa**: inimigos bem mais fortes (dano até x1,6, vida até x1,8), lojas mais caras.
 8. **Implacável**: a partir daqui, sem Poção de Ressureição grátis e sem as Almas dos Dragões garantidas; armas mais fracas, drops escassos.
-9. **Hiper**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
-10. **Supremo**: o extremo (dano e vida até x3,0, drops de x0,2 a x0,8, preços até x3,0).
+9. **Ultimato**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
+10. **Divina**: o extremo (dano e vida até x3,0, drops de x0,2 a x0,8, preços até x3,0).
 
 **5 caos** mudam tudo (menos a seed, o spoiler e as listas de exceções) e deixam como está a dificuldade escolhida; dá para combinar um caos e uma dificuldade em qualquer ordem (um não mexe no outro, e os dois botões ficam verdes):
 
@@ -75,7 +75,7 @@ O padrão do mod (também depois de "Restaurar padrão") é "Variação + Equili
 
 A pré-definição que bate com a configuração da tela (uma dificuldade e/ou um caos) fica com o botão em verde, para você ver qual está escolhida.
 
-**7 espaços de save** guardam a configuração da tela (com o nome automático, por exemplo "Árduo", "Caos Absoluto + Hiper" ou "Personalizada", e a data). Cada espaço tem **Salvar aqui**, **Carregar** e **Apagar** (os dois últimos ficam desativados num espaço vazio, e Apagar mostra o nome do que será apagado); sobrescrever, apagar e carregar com mudanças não salvas pedem confirmação, e carregar mantém a seed da tela. Os arquivos ficam ao lado do cfg do mod, `%APPDATA%\Necesse\cfg\mods\josezito.srs-save1.cfg` até `josezito.srs-save7.cfg`, e valem para todos os mundos. O jogo grava num arquivo temporário e só então troca o arquivo do espaço (se a gravação falhar, o save anterior continua intacto e nenhum `.tmp` fica; sobras de uma queda são apagadas ao abrir a tela). Só existem os espaços 1 a 7.
+**7 espaços de save** guardam a configuração da tela (com o nome automático, por exemplo "Árduo", "Caos Absoluto + Ultimato" ou "Personalizada", e a data). Cada espaço tem **Salvar aqui**, **Carregar** e **Apagar** (os dois últimos ficam desativados num espaço vazio, e Apagar mostra o nome do que será apagado); sobrescrever, apagar e carregar com mudanças não salvas pedem confirmação, e carregar mantém a seed da tela. Os arquivos ficam ao lado do cfg do mod, `%APPDATA%\Necesse\cfg\mods\josezito.srs-save1.cfg` até `josezito.srs-save7.cfg`, e valem para todos os mundos. O jogo grava num arquivo temporário e só então troca o arquivo do espaço (se a gravação falhar, o save anterior continua intacto e nenhum `.tmp` fica; sobras de uma queda são apagadas ao abrir a tela). Só existem os espaços 1 a 7.
 
 ### Pelo arquivo
 
