@@ -176,6 +176,31 @@ public final class WorldGenRandomizer {
         });
     }
 
+    /**
+     * Called on exit of LadderDownObjectEntity.clearAndPlaceLadder (a player used a ladder and the game placed the
+     * matching one): clears every object and liquid around it that the generation may have left, except protected objects.
+     */
+    public static void clearArrival(necesse.engine.network.server.Server server, Level level, int tileX, int tileY) {
+        if (server == null || level == null || !WorldGenPools.active() || level.isClient()) return;
+        if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
+        int layers = ObjectLayerRegistry.getTotalLayers();
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+                if (i == 0 && j == 0) continue;
+                int x = tileX + i;
+                int y = tileY + j;
+                level.regionManager.ensureTileIsLoaded(x, y);
+                for (int layer = 0; layer < layers; layer++) {
+                    int id = level.objectLayer.getObjectID(layer, x, y);
+                    if (id == 0 || WorldGenPools.isProtectedObject(ObjectRegistry.getObject(id))) continue;
+                    level.objectLayer.setObject(layer, x, y, 0);
+                    server.network.sendToClientsWithTile(new necesse.engine.network.packet.PacketChangeObject(level, layer, x, y, 0), level, x, y);
+                }
+                if (level.getTile(x, y).isLiquid) level.sendTileChangePacket(server, x, y, TileRegistry.dirtID);
+            }
+        }
+    }
+
     /** Called on exit of the generateRegion of the surface, cave and deep cave levels (not when it threw). */
     public static void process(Level level, Region region) {
         if (level == null || region == null || !WorldGenPools.active() || level.isClient()) return;

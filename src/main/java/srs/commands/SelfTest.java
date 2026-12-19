@@ -673,7 +673,7 @@ public final class SelfTest {
             }
             // 19 - mundo: regiao
             try {
-                testWorldGen(level, tile, failures, log);
+                testWorldGen(server, level, tile, failures, log);
             } catch (Throwable t) {
                 fail(failures, "wg", t);
             } finally {
@@ -908,7 +908,7 @@ public final class SelfTest {
      * 19: generates a region far from the spawn with the debug record on and checks it against the pure decisions,
      * the safe points, the preserved objects, broken multi-tile objects, chests and a save/unload/reload.
      */
-    private static void testWorldGen(Level level, Point spawn, Map<String, Integer> failures, Consumer<String> log) {
+    private static void testWorldGen(Server server, Level level, Point spawn, Map<String, Integer> failures, Consumer<String> log) {
         String mode = SRS.settings().worldGenMode;
         long key = WorldGenRandomizer.levelKey(level);
 
@@ -975,6 +975,7 @@ public final class SelfTest {
             fail(failures, "wg-chest", new IllegalStateException(stats[2] + " baus sorteados com itens e " + stats[3] + " vazios"));
         }
         testRings(level, spawn, failures);
+        testArrival(server, level, spawn, failures);
         log.accept("Mundo (" + mode + "): " + WorldGenRandomizer.processedRegions() + " regioes processadas, regiao de teste "
                 + stats[0] + " chaos e " + stats[1] + " objetos trocados (" + offsets.length + " regioes de teste, " + stats[2]
                 + " baus sorteados com itens, " + stats[3] + " vazios, " + stats[4] + " mobs, assinatura " + Integer.toHexString(stats[5]) + ")");
@@ -1047,6 +1048,70 @@ public final class SelfTest {
         } finally {
             level.setObject(kx, ky, 0);
             level.setObject(lx, ly, 0);
+        }
+    }
+
+    /**
+     * wg-arrival: walls and water around a ladder placed by clearAndPlaceLadder (what a player arrives on) must go
+     * away, while the ladder stays at the centre and nothing blocks the exit.
+     */
+    private static void testArrival(Server server, Level level, Point spawn, Map<String, Integer> failures) {
+        GameObject wall = ObjectRegistry.getObject("stonewall");
+        GameObject up = ObjectRegistry.getObject("ladderup");
+        GameObject kept = ObjectRegistry.getObject("waystone");
+        if (wall == null || wall.getID() == 0 || up == null || up.getID() == 0) {
+            fail(failures, "wg-arrival", new IllegalStateException("sem parede ou ladderup para o teste"));
+            return;
+        }
+        int tx = spawn.x + 4600;
+        int ty = spawn.y + 200;
+        level.regionManager.ensureTileIsLoaded(tx, ty);
+        necesse.level.maps.regionSystem.Region region = level.regionManager.getRegionByTile(tx, ty, false);
+        int cx = region.tileXOffset + 8, cy = region.tileYOffset + 8;
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        int waterID = necesse.engine.registries.TileRegistry.getTileID("watertile");
+        int[][] oldTiles = new int[3][3];
+        int[][][] oldObjects = new int[3][3][layers];
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                oldTiles[i][j] = level.getTileID(cx - 1 + i, cy - 1 + j);
+                for (int l = 0; l < layers; l++) oldObjects[i][j][l] = level.objectLayer.getObjectID(l, cx - 1 + i, cy - 1 + j);
+                if (i == 1 && j == 1) continue;
+                level.setObject(cx - 1 + i, cy - 1 + j, wall.getID());
+                if ((i + j) % 2 == 0) level.setTile(cx - 1 + i, cy - 1 + j, waterID);
+            }
+        }
+        boolean hasKept = kept != null && kept.getID() != 0 && !kept.isMultiTile() && WorldGenPools.isProtectedObject(kept);
+        if (hasKept) level.setObject(cx + 1, cy, kept.getID());
+        try {
+            necesse.entity.objectEntity.LadderDownObjectEntity.clearAndPlaceLadder(server, level, cx, cy, up.getID(), true);
+            if (level.getObjectID(cx, cy) != up.getID()) fail(failures, "wg-arrival", new IllegalStateException("escada nao foi colocada"));
+            for (int i = -1; i <= 1; i++) {
+                for (int j = -1; j <= 1; j++) {
+                    if (i == 0 && j == 0) continue;
+                    for (int l = 0; l < layers; l++) {
+                        int id = level.objectLayer.getObjectID(l, cx + i, cy + j);
+                        if (id == 0 || (hasKept && i == 1 && j == 0 && l == 0 && id == kept.getID())) continue;
+                        fail(failures, "wg-arrival", new IllegalStateException("objeto " + ObjectRegistry.getObject(id).getStringID() + " restou em " + (cx + i) + "," + (cy + j)));
+                    }
+                    if (level.getTile(cx + i, cy + j).isLiquid) {
+                        fail(failures, "wg-arrival", new IllegalStateException("liquido restou em " + (cx + i) + "," + (cy + j)));
+                    }
+                }
+            }
+            if (hasKept && level.getObjectID(cx + 1, cy) != kept.getID()) {
+                fail(failures, "wg-arrival", new IllegalStateException(kept.getStringID() + " protegido foi limpo"));
+            }
+            if (!hasKept && level.preventsLadderPlacement(cx, cy) != null) {
+                fail(failures, "wg-arrival", new IllegalStateException("saida bloqueada"));
+            }
+        } finally {
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) {
+                    level.setTile(cx - 1 + i, cy - 1 + j, oldTiles[i][j]);
+                    for (int l = 0; l < layers; l++) level.objectLayer.setObject(l, cx - 1 + i, cy - 1 + j, oldObjects[i][j][l]);
+                }
+            }
         }
     }
 
