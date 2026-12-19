@@ -1548,16 +1548,20 @@ public final class SelfTest {
                     again.dispose();
                 }
                 (temple ? templeStats : dungeonStats)[2] = java.util.Arrays.hashCode(first);
+                // after the snapshot above: this one changes the level
+                if (!temple && !"total".equals(mode)) testRepair(level, notes, failures);
             } finally {
                 level.dispose();
             }
         }
 
-        // wgd-arena: the boss arenas are never processed
+        // wgd-arena: the boss arenas are never processed, neither by their generation nor when handed to processLevel
         int before = WorldGenRandomizer.processedLevels();
         Level dungeonArena = new necesse.level.maps.biomes.dungeon.DungeonArenaLevel(new necesse.engine.util.LevelIdentifier("srstest-dungeon" + run + "-arena"), world);
+        WorldGenRandomizer.processLevel(dungeonArena);
         dungeonArena.dispose();
         Level templeArena = new necesse.level.maps.biomes.temple.TempleArenaLevel(new necesse.engine.util.LevelIdentifier("srstest-templo" + run + "-arena"), world);
+        WorldGenRandomizer.processLevel(templeArena);
         templeArena.dispose();
         if (WorldGenRandomizer.processedLevels() != before) {
             fail(failures, "wgd-arena", new IllegalStateException((WorldGenRandomizer.processedLevels() - before) + " arenas processadas"));
@@ -1576,6 +1580,7 @@ public final class SelfTest {
         WorldGenRandomizer.lastKept.clear();
         WorldGenRandomizer.lastPreserved.clear();
         WorldGenRandomizer.lastInvalidated.clear();
+        WorldGenRandomizer.lastRepaired.clear();
         WorldGenRandomizer.debug = true;
         Level level;
         try {
@@ -1634,11 +1639,12 @@ public final class SelfTest {
                 for (int layer = 0; layer < layers && layer + 1 < orig.length; layer++) {
                     if (painting == null && epic.contains(orig[1 + layer])) painting = p;
                 }
-                if (curObj != 0 && curObj != orig[1] && !cur.isValid(level, 0, x, y)) {
+                if (curObj != 0 && !WorldGenRandomizer.lastPreserved.contains(p) && !cur.isValid(level, 0, x, y)) {
                     invalid++;
                     if (firstInvalid == null) firstInvalid = cur.getStringID() + " em " + x + "," + y;
                 }
-                if (WorldGenRandomizer.lastKept.contains(p)) continue;
+                // kept blocks are left out of the decisions; the path repair put its blocks back as generated
+                if (WorldGenRandomizer.lastKept.contains(p) || WorldGenRandomizer.lastRepaired.contains(p)) continue;
                 // wgd-match: the same decisions and tolerances as wg-match
                 int expectedTile = WorldGenRandomizer.decideTile(key, x, y, necesse.engine.registries.TileRegistry.getTile(orig[0]), origObj);
                 int expectedObj = WorldGenRandomizer.decideObject(key, x, y, origObj);
@@ -1660,7 +1666,8 @@ public final class SelfTest {
             }
         }
         if (mismatch > 0) fail(failures, "wgd-match", new IllegalStateException(name + ": " + mismatch + " blocos diferentes, ex. " + firstMismatch));
-        // wgd-invalid: no drawn object left where it can't stand (the level pass checks them again at the end)
+        // wgd-invalid: no object left where it can't stand outside the preserved blocks (the level pass checks them
+        // all again at the end, and the neighbours of each one it removes)
         if (invalid > 0) fail(failures, "wgd-invalid", new IllegalStateException(name + ": " + invalid + " objetos invalidos no seu bloco, ex. " + firstInvalid));
 
         // wgd-ring: every entrance/exit and every mob of the level stands in a walkable 3x3
@@ -1705,8 +1712,10 @@ public final class SelfTest {
             } else {
                 int bad = 0;
                 String firstBad = null;
-                for (int x = painting.x - 2; x <= painting.x + 2; x++) {
-                    for (int y = painting.y - 2; y <= painting.y + 3; y++) {
+                int sx = painting.x - WorldGenRandomizer.SHRINE_LEFT;
+                int sy = painting.y - WorldGenRandomizer.SHRINE_TOP;
+                for (int x = sx; x < sx + WorldGenRandomizer.SHRINE_WIDTH; x++) {
+                    for (int y = sy; y < sy + WorldGenRandomizer.SHRINE_HEIGHT; y++) {
                         int[] orig = WorldGenRandomizer.lastOriginals.get(new Point(x, y));
                         boolean same = orig != null && level.getTileID(x, y) == orig[0];
                         for (int layer = 0; same && layer < layers && layer + 1 < orig.length; layer++) {
@@ -1718,18 +1727,88 @@ public final class SelfTest {
                         }
                     }
                 }
-                if (bad > 0) fail(failures, "wgd-shrine", new IllegalStateException(bad + " de 30 blocos do santuario mudaram, ex. " + firstBad));
-                // the preset's door is 3 blocks below the painting: the rectangle is where the preset was applied
-                int[] door = WorldGenRandomizer.lastOriginals.get(new Point(painting.x, painting.y + 3));
+                int size = WorldGenRandomizer.SHRINE_WIDTH * WorldGenRandomizer.SHRINE_HEIGHT;
+                if (bad > 0) fail(failures, "wgd-shrine", new IllegalStateException(bad + " de " + size + " blocos do santuario mudaram, ex. " + firstBad));
+                // the preset's door is on its bottom row, below the painting: the rectangle is where the preset was applied
+                Point doorAt = new Point(painting.x, sy + WorldGenRandomizer.SHRINE_HEIGHT - 1);
+                int[] door = WorldGenRandomizer.lastOriginals.get(doorAt);
                 if (door == null || door[1] != ObjectRegistry.getObjectID("sandstonedoor")) {
-                    fail(failures, "wgd-shrine", new IllegalStateException("sem a porta do santuario em " + painting.x + "," + (painting.y + 3)));
+                    fail(failures, "wgd-shrine", new IllegalStateException("sem a porta do santuario em " + doorAt.x + "," + doorAt.y));
                 }
-                shrine = ", santuario em " + (painting.x - 2) + "," + (painting.y - 2) + " (" + ObjectRegistry.getObject(level.getObjectID(painting.x, painting.y)).getStringID()
+                shrine = ", santuario em " + sx + "," + sy + " (" + ObjectRegistry.getObject(level.getObjectID(painting.x, painting.y)).getStringID()
                         + " na camada " + paintingLayer(level, painting, epic) + ")";
             }
         }
         notes.add(name + " " + level.tileWidth + "x" + level.tileHeight + ": " + entrances.size() + " entradas/saidas, " + mobs.size() + " mobs, "
-                + invalid + " objetos invalidos no seu bloco, " + path + shrine);
+                + invalid + " objetos invalidos no seu bloco, " + WorldGenRandomizer.lastRepaired.size() + " blocos do caminho restaurados, "
+                + path + shrine);
+    }
+
+    /**
+     * wgd-repair: on a processed Dungeon, cuts every walkable path from the exit to the arena entrance (a solid wall on
+     * every walkable block at the same BFS step count from the exit, halfway to the entrance: every path crosses that
+     * step) and calls the path repair with the level as it was before the cut; the path must connect again.
+     */
+    private static void testRepair(Level level, List<String> notes, Map<String, Integer> failures) {
+        int w = level.tileWidth;
+        int h = level.tileHeight;
+        int exitID = ObjectRegistry.getObjectID("dungeonexit");
+        int entranceID = ObjectRegistry.getObjectID("dungeonentrance");
+        Point exit = null;
+        Set<Point> targets = new HashSet<>();
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                int id = level.getObjectID(x, y);
+                if (id == exitID && exit == null) exit = new Point(x, y);
+                if (id == entranceID) targets.add(new Point(x, y));
+            }
+        }
+        if (exit == null || targets.isEmpty()) {
+            fail(failures, "wgd-repair", new IllegalStateException("sem dungeonexit ou dungeonentrance"));
+            return;
+        }
+        java.util.function.BiPredicate<Integer, Integer> walk = (x, y) -> walkable(level.getObject(x, y));
+        int[] dist = new int[w * h];
+        if (!bfs(level, exit, targets, walk, null, dist)) {
+            fail(failures, "wgd-repair", new IllegalStateException("sem caminho andando antes do corte"));
+            return;
+        }
+        int reach = Integer.MAX_VALUE;
+        for (Point t : targets) {
+            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int x = t.x + d[0];
+                int y = t.y + d[1];
+                if (x >= 0 && y >= 0 && x < w && y < h && dist[x * h + y] >= 0) reach = Math.min(reach, dist[x * h + y]);
+            }
+        }
+        if (reach < 2) {
+            notes.add("reparo pulado (entrada a " + reach + " passos da saida)");
+            return;
+        }
+        int cut = reach / 2;
+        GameObject wall = ObjectRegistry.getObject("dungeonwall");
+        if (wall == null || wall.getID() == 0 || walkable(wall)) {
+            fail(failures, "wgd-repair", new IllegalStateException("sem parede solida para o corte"));
+            return;
+        }
+        WorldGenRandomizer.Snapshot before = WorldGenRandomizer.capture(level);
+        int blocked = 0;
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                if (dist[x * h + y] != cut) continue;
+                level.objectLayer.setObject(0, x, y, wall.getID());
+                blocked++;
+            }
+        }
+        if (freePath(level, exit, targets, walk)) {
+            fail(failures, "wgd-repair", new IllegalStateException("o corte de " + blocked + " blocos nao bloqueou o caminho"));
+            return;
+        }
+        int restored = WorldGenRandomizer.repairPaths(level, before);
+        if (!freePath(level, exit, targets, walk)) {
+            fail(failures, "wgd-repair", new IllegalStateException("caminho continua bloqueado depois do reparo (" + restored + " blocos restaurados)"));
+        }
+        notes.add("reparo: corte de " + blocked + " blocos a " + cut + " passos da saida, " + restored + " restaurados");
     }
 
     private static int paintingLayer(Level level, Point p, Set<Integer> epic) {
@@ -1743,55 +1822,63 @@ public final class SelfTest {
      * entrance itself is an object).
      */
     private static boolean freePath(Level level, Point exit, Set<Point> targets, java.util.function.BiPredicate<Integer, Integer> passes) {
-        int w = level.tileWidth;
-        int h = level.tileHeight;
-        boolean[] seen = new boolean[w * h];
-        java.util.ArrayDeque<Point> queue = new java.util.ArrayDeque<>();
-        queue.add(exit);
-        seen[exit.x * h + exit.y] = true;
-        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        while (!queue.isEmpty()) {
-            Point p = queue.poll();
-            for (int[] d : dirs) {
-                int x = p.x + d[0];
-                int y = p.y + d[1];
-                if (x < 0 || y < 0 || x >= w || y >= h || seen[x * h + y]) continue;
-                if (targets.contains(new Point(x, y))) return true;
-                seen[x * h + y] = true;
-                if (passes.test(x, y)) queue.add(new Point(x, y));
-            }
-        }
-        return false;
+        return bfs(level, exit, targets, passes, null, null);
     }
 
     /** The original walkable objects (not air) touching the original air reached from the exit: what the air-only path stops at. */
     private static Set<String> walkableBorder(Level level, Point exit) {
+        Set<String> out = new TreeSet<>();
+        bfs(level, exit, java.util.Collections.<Point>emptySet(), (x, y) -> originalObject(x, y).getID() == 0, (x, y) -> {
+            GameObject o = originalObject(x, y);
+            if (walkable(o)) out.add(o.getStringID());
+        }, null);
+        return out;
+    }
+
+    /**
+     * The BFS both share: 4 neighbours in a fixed order from {@code start}; true as soon as a block next to a reached
+     * one is a target. {@code stopped} (may be null) gets every block reached that doesn't pass; {@code distance} (may
+     * be null, {@code x * height + y}) gets the step count of every block that passes, -1 elsewhere.
+     */
+    private static boolean bfs(Level level, Point start, Set<Point> targets, java.util.function.BiPredicate<Integer, Integer> passes,
+                               java.util.function.BiConsumer<Integer, Integer> stopped, int[] distance) {
         int w = level.tileWidth;
         int h = level.tileHeight;
         boolean[] seen = new boolean[w * h];
-        Set<String> out = new TreeSet<>();
+        int[] dist = distance != null ? distance : new int[w * h];
+        java.util.Arrays.fill(dist, -1);
         java.util.ArrayDeque<Point> queue = new java.util.ArrayDeque<>();
-        queue.add(exit);
-        seen[exit.x * h + exit.y] = true;
+        queue.add(start);
+        seen[start.x * h + start.y] = true;
+        dist[start.x * h + start.y] = 0;
         int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        boolean reached = false;
         while (!queue.isEmpty()) {
             Point p = queue.poll();
             for (int[] d : dirs) {
                 int x = p.x + d[0];
                 int y = p.y + d[1];
                 if (x < 0 || y < 0 || x >= w || y >= h || seen[x * h + y]) continue;
+                if (targets.contains(new Point(x, y))) {
+                    reached = true;
+                    if (distance == null) return true;
+                    continue;
+                }
                 seen[x * h + y] = true;
-                GameObject o = originalObject(x, y);
-                if (o.getID() == 0) queue.add(new Point(x, y));
-                else if (walkable(o)) out.add(o.getStringID());
+                if (passes.test(x, y)) {
+                    dist[x * h + y] = dist[p.x * h + p.y] + 1;
+                    queue.add(new Point(x, y));
+                } else if (stopped != null) {
+                    stopped.accept(x, y);
+                }
             }
         }
-        return out;
+        return reached;
     }
 
-    /** A player walks through it: no object, an object without collision (pressure plate, glyph trap...) or a door. */
+    /** The shared definition: no object, an object without collision (pressure plate, glyph trap...) or a door. */
     private static boolean walkable(GameObject o) {
-        return o.getID() == 0 || !o.isSolid || o instanceof necesse.level.gameObject.DoorObject;
+        return WorldGenRandomizer.walkable(o);
     }
 
     /** The base layer object a block had before the last debug-recorded processing. */

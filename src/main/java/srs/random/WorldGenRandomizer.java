@@ -23,6 +23,7 @@ import necesse.entity.objectEntity.interfaces.OEInventory;
 import necesse.inventory.Inventory;
 import necesse.inventory.lootTable.LootTable;
 import necesse.inventory.lootTable.presets.PaintingSelectionTable;
+import necesse.level.gameObject.DoorObject;
 import necesse.level.gameObject.GameObject;
 import necesse.level.gameTile.GameTile;
 import necesse.level.maps.CaveLevel;
@@ -68,11 +69,13 @@ public final class WorldGenRandomizer {
      * window needs walls on two opposite sides): one may fall while it still had a neighbour that fell after it.
      */
     public static final Set<Point> lastInvalidated = Collections.synchronizedSet(new HashSet<Point>());
+    /** Self test only: blocks the path repair ({@link #repairPaths}) put back as generated. */
+    public static final Set<Point> lastRepaired = Collections.synchronizedSet(new HashSet<Point>());
 
     /** Errors in {@link #process} and {@link #processLevel} logged with their stack trace; later ones are only counted. */
     private static final int LOGGED_ERRORS = 3;
     /** The Temple shrine (TempleShrinePreset, 5x6) around its epic painting, which the preset puts at (2,2). */
-    private static final int SHRINE_LEFT = 2, SHRINE_TOP = 2, SHRINE_WIDTH = 5, SHRINE_HEIGHT = 6;
+    public static final int SHRINE_LEFT = 2, SHRINE_TOP = 2, SHRINE_WIDTH = 5, SHRINE_HEIGHT = 6;
 
     private static final AtomicInteger processed = new AtomicInteger();
     private static final AtomicInteger processedLevels = new AtomicInteger();
@@ -234,7 +237,7 @@ public final class WorldGenRandomizer {
         if (level == null || region == null || !WorldGenPools.active() || level.isClient()) return;
         if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
         try {
-            apply(level, region, regionCentres(level, region), Collections.<Rectangle>emptyList(), null);
+            apply(level, region, regionCentres(level, region), Collections.<Rectangle>emptyList(), (boolean[]) null);
             processed.incrementAndGet();
         } catch (Throwable t) {
             failed("a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier(), t);
@@ -249,9 +252,12 @@ public final class WorldGenRandomizer {
      */
     public static void processLevel(Level level) {
         if (level == null || !WorldGenPools.dungeonsActive() || level.isClient()) return;
+        // the arenas are subclasses, so the exact class match below already leaves them out; kept explicit anyway.
+        // Subclasses from other mods are left alone too (a non-goal)
         if (level instanceof DungeonArenaLevel || level instanceof TempleArenaLevel) return;
-        if (!(level instanceof DungeonLevel) && !(level instanceof TempleLevel)) return;
+        if (level.getClass() != DungeonLevel.class && level.getClass() != TempleLevel.class) return;
         boolean record = debug;
+        long start = System.nanoTime();
         try {
             Set<Integer> epic = new HashSet<>();
             if (level instanceof TempleLevel) {
@@ -291,25 +297,200 @@ public final class WorldGenRandomizer {
                     if (!m.removed()) centres.add(new Point(m.getTileX(), m.getTileY()));
                 }
             }
-            List<Point> placed = new ArrayList<>();
-            for (Region region : regions) apply(level, region, centres, keep, placed);
-            // a drawn object next to a region processed after its own was checked against that region's old blocks
-            // (a tree beside a tree drawn there later): checked again now that every block is final
-            for (Point p : placed) {
-                Region region = level.regionManager.getRegionByTile(p.x, p.y, false);
-                if (region == null) continue;
-                int rx = p.x - region.tileXOffset;
-                int ry = p.y - region.tileYOffset;
-                GameObject o = region.objectLayer.getObjectByRegion(0, rx, ry);
-                if (o.getID() != 0 && !o.isValid(level, 0, p.x, p.y)) {
-                    region.objectLayer.setObjectByRegion(0, rx, ry, 0);
-                    if (record) lastInvalidated.add(p);
-                }
-            }
+            boolean total = "total".equals(mode());
+            // the level as generated, for the path repair (written nowhere yet)
+            Snapshot original = total ? null : capture(level);
+            boolean[] preserved = new boolean[level.tileWidth * level.tileHeight];
+            for (Region region : regions) apply(level, region, centres, keep, preserved);
+            // the per-region pass computed each region's shores against its neighbours' old tiles
+            level.liquidManager.calculateShores();
+            dropInvalid(level, preserved, record);
+            int restored = total ? 0 : repairPaths(level, original);
             processedLevels.incrementAndGet();
+            SRS.log("mundo: nivel " + level.getIdentifier() + " processado em " + (System.nanoTime() - start) / 1000000L + " ms, "
+                    + restored + " blocos do caminho restaurados");
         } catch (Throwable t) {
             failed("o nivel " + level.getIdentifier(), t);
         }
+    }
+
+    /** The tile and every layer's object and rotation of each block of a fixed-size level. */
+    public static final class Snapshot {
+        final int width, height, layers;
+        final int[] tiles, objects, rotations;
+
+        Snapshot(int width, int height, int layers) {
+            this.width = width;
+            this.height = height;
+            this.layers = layers;
+            tiles = new int[width * height];
+            objects = new int[width * height * layers];
+            rotations = new int[width * height * layers];
+        }
+
+        int object(int index, int layer) {
+            return objects[index * layers + layer];
+        }
+    }
+
+    /** Takes a {@link Snapshot} of the whole level (its regions must be loaded). */
+    public static Snapshot capture(Level level) {
+        int layers = ObjectLayerRegistry.getTotalLayers();
+        Snapshot s = new Snapshot(level.tileWidth, level.tileHeight, layers);
+        for (int x = 0; x < s.width; x++) {
+            for (int y = 0; y < s.height; y++) {
+                int i = x * s.height + y;
+                s.tiles[i] = level.getTileID(x, y);
+                for (int layer = 0; layer < layers; layer++) {
+                    s.objects[i * layers + layer] = level.objectLayer.getObjectID(layer, x, y);
+                    s.rotations[i * layers + layer] = level.objectLayer.getObjectRotation(layer, x, y);
+                }
+            }
+        }
+        return s;
+    }
+
+    /** A player walks through it: no object, an object without collision (pressure plate, glyph trap...) or a door. */
+    public static boolean walkable(GameObject o) {
+        return o == null || o.getID() == 0 || !o.isSolid || o instanceof DoorObject;
+    }
+
+    /**
+     * Turns into air every base layer object that can't stand where it is, then checks again the neighbours of each one
+     * removed (a window or a tree may have lost its support), until nothing changes. Preserved blocks are never touched.
+     * The per-region pass already checked its drawn objects, but against the old blocks of the regions processed after
+     * it, and an object left alone may have lost its support to a swap.
+     */
+    private static void dropInvalid(Level level, boolean[] preserved, boolean record) {
+        int w = level.tileWidth;
+        int h = level.tileHeight;
+        boolean[] queued = new boolean[w * h];
+        java.util.ArrayDeque<Integer> work = new java.util.ArrayDeque<>();
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                int i = x * h + y;
+                if (!preserved[i] && level.objectLayer.getObjectID(0, x, y) != 0) {
+                    queued[i] = true;
+                    work.add(i);
+                }
+            }
+        }
+        while (!work.isEmpty()) {
+            int i = work.poll();
+            queued[i] = false;
+            int x = i / h;
+            int y = i % h;
+            Region region = level.regionManager.getRegionByTile(x, y, false);
+            if (region == null) continue;
+            GameObject o = region.objectLayer.getObjectByRegion(0, x - region.tileXOffset, y - region.tileYOffset);
+            if (o.getID() == 0 || o.isValid(level, 0, x, y)) continue;
+            region.objectLayer.setObjectByRegion(0, x - region.tileXOffset, y - region.tileYOffset, 0);
+            if (record) lastInvalidated.add(new Point(x, y));
+            for (int[] d : DIRS) {
+                int nx = x + d[0];
+                int ny = y + d[1];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                int n = nx * h + ny;
+                if (preserved[n] || queued[n] || level.objectLayer.getObjectID(0, nx, ny) == 0) continue;
+                queued[n] = true;
+                work.add(n);
+            }
+        }
+    }
+
+    private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    private static final Set<String> EXITS = new HashSet<>(java.util.Arrays.asList("dungeonexit", "templeexit"));
+
+    /**
+     * Stage 2, outside the total chaos: every exit must still reach the arena entrance walking (the walkable objects the
+     * generation put on the way, pressure plates, glyph traps and doors, may have been drawn into solid ones). When an
+     * exit doesn't, the shortest walkable path of the level as generated ({@code original}) is put back: each block of it
+     * whose object no longer lets a player through gets its original tile and the original objects of every layer.
+     * Returns how many blocks were put back. Deterministic: fixed scan and neighbour order.
+     */
+    public static int repairPaths(Level level, Snapshot original) {
+        if (original == null || original.width != level.tileWidth || original.height != level.tileHeight) return 0;
+        final int w = level.tileWidth;
+        final int h = level.tileHeight;
+        List<Integer> exits = new ArrayList<>();
+        boolean[] target = new boolean[w * h];
+        boolean anyTarget = false;
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                GameObject o = ObjectRegistry.getObject(original.object(x * h + y, 0));
+                if (!WorldGenPools.isEntrance(o)) continue;
+                if (EXITS.contains(o.getStringID())) {
+                    exits.add(x * h + y);
+                } else {
+                    target[x * h + y] = true;
+                    anyTarget = true;
+                }
+            }
+        }
+        if (!anyTarget) return 0;
+        final Snapshot orig = original;
+        int restored = 0;
+        for (int exit : exits) {
+            if (path(w, h, exit, target, i -> walkable(level.getObject(0, i / h, i % h))) != null) continue;
+            List<Integer> way = path(w, h, exit, target, i -> walkable(ObjectRegistry.getObject(orig.object(i, 0))));
+            if (way == null) continue;
+            for (int i : way) {
+                if (walkable(level.getObject(0, i / h, i % h))) continue;
+                restore(level, original, i);
+                restored++;
+            }
+        }
+        return restored;
+    }
+
+    /** Puts back the block's tile and the objects and rotations of every layer as in the snapshot. */
+    private static void restore(Level level, Snapshot s, int i) {
+        int x = i / s.height;
+        int y = i % s.height;
+        Region region = level.regionManager.getRegionByTile(x, y, false);
+        if (region == null) return;
+        int rx = x - region.tileXOffset;
+        int ry = y - region.tileYOffset;
+        if (region.tileLayer.getTileIDByRegion(rx, ry) != s.tiles[i]) region.tileLayer.setTileByRegion(rx, ry, s.tiles[i]);
+        for (int layer = 0; layer < s.layers; layer++) {
+            region.objectLayer.setObjectByRegion(layer, rx, ry, s.objects[i * s.layers + layer]);
+            region.objectLayer.setObjectRotationByRegion(layer, rx, ry, s.rotations[i * s.layers + layer]);
+        }
+        if (debug) lastRepaired.add(new Point(x, y));
+    }
+
+    /**
+     * BFS over 4-neighbour blocks that pass (index {@code x * h + y}), from {@code start}, in a fixed order. Returns the
+     * blocks from the first one after the start to the one touching a target (empty when the start touches one), or null
+     * when no target is reached.
+     */
+    private static List<Integer> path(int w, int h, int start, boolean[] target, java.util.function.IntPredicate passes) {
+        int[] parent = new int[w * h];
+        java.util.Arrays.fill(parent, -2);
+        parent[start] = -1;
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            int i = queue.poll();
+            int x = i / h;
+            int y = i % h;
+            for (int[] d : DIRS) {
+                int nx = x + d[0];
+                int ny = y + d[1];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                int n = nx * h + ny;
+                if (target[n]) {
+                    List<Integer> way = new ArrayList<>();
+                    for (int p = i; p != start; p = parent[p]) way.add(p);
+                    Collections.reverse(way);
+                    return way;
+                }
+                if (parent[n] != -2) continue;
+                parent[n] = i;
+                if (passes.test(n)) queue.add(n);
+            }
+        }
+        return null;
     }
 
     /** Every error is counted; only the first few are logged in full, so a bug can't flood the log. */
@@ -358,10 +539,10 @@ public final class WorldGenRandomizer {
     /**
      * The per-region pass both stages share. {@code centres}: safe ring centres besides the ladders and entrances in
      * the region (a centre may lie outside it: only the ring blocks inside are marked). {@code keep}: rectangles left
-     * exactly as generated (tile and every layer), in every mode. {@code placedOut}: when not null, gets every block
-     * that kept a drawn object.
+     * exactly as generated (tile and every layer), in every mode. {@code preservedOut}: when not null (a fixed-size
+     * level), its {@code x * level.tileHeight + y} entries are set for the preserved blocks of the region.
      */
-    private static void apply(Level level, Region region, List<Point> centres, List<Rectangle> keep, List<Point> placedOut) {
+    private static void apply(Level level, Region region, List<Point> centres, List<Rectangle> keep, boolean[] preservedOut) {
         String mode = mode();
         boolean total = "total".equals(mode);
         long key = levelKey(level);
@@ -497,10 +678,10 @@ public final class WorldGenRandomizer {
             }
         }
 
-        if (placedOut != null) {
+        if (preservedOut != null) {
             for (int rx = 0; rx < w; rx++) {
                 for (int ry = 0; ry < h; ry++) {
-                    if (placed[rx * h + ry]) placedOut.add(new Point(ox + rx, oy + ry));
+                    if (preserved[rx * h + ry]) preservedOut[(ox + rx) * level.tileHeight + oy + ry] = true;
                 }
             }
         }
