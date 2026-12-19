@@ -125,6 +125,14 @@ public final class MobPools {
         return STARTER_FIGHTERS.get(bossID);
     }
 
+    /** True for a mob a starter boss spawns to do the fighting (sage, grit, night swarm bats...). */
+    public static boolean isFighter(String id) {
+        for (String[] fighters : STARTER_FIGHTERS.values()) {
+            for (String f : fighters) if (f.equals(id)) return true;
+        }
+        return false;
+    }
+
     public static Class<?> mobClass(String stringID) {
         build();
         return mobClasses.get(stringID);

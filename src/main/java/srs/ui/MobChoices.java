@@ -42,6 +42,10 @@ public final class MobChoices {
             "stealthbaskethuman", "possessedsettler", "unknownraider", "humanraider", "makeshiftrobotsettler",
             "friendlywitchhuman"));
 
+    public static boolean isBossPart(String id) {
+        return BOSS_PARTS.contains(id);
+    }
+
     private MobChoices() {
     }
 

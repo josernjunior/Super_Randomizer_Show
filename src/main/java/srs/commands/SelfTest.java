@@ -700,6 +700,9 @@ public final class SelfTest {
             }
         }
 
+        // 1.3 - extra AIs
+        ExtraAISelfTest.run(server, level, tile, failures, log);
+
         String[][] bosses = MobChoices.bosses(SRS.settings().bossPool);
         String[][] npcs = MobChoices.townNPCs(SRS.settings().townNPCPool);
         log.accept("Tela de configuracao: " + bosses.length + " chefes para marcar: " + names(bosses));
@@ -2679,7 +2682,7 @@ public final class SelfTest {
         return sb.toString();
     }
 
-    private static void fail(Map<String, Integer> failures, String what, Throwable e) {
+    static void fail(Map<String, Integer> failures, String what, Throwable e) {
         String key = what + ": " + e;
         failures.merge(key, 1, Integer::sum);
         SRS.warn("selftest " + key);

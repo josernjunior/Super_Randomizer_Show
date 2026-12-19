@@ -99,6 +99,7 @@ public class SuperRandomizerShow {
         MobDamageRandomizer.build();
         MobHealthRandomizer.build();
         MobStatRandomizer.build();
+        srs.ai.ExtraAIAssign.build();
         DropRandomizer.build();
         ShopRandomizer.build();
         WeaponRandomizer.build();
