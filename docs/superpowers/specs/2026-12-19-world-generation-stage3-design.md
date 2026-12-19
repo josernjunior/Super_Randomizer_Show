@@ -29,10 +29,21 @@ caixa propria para quem quer o mundo em caos e as incursoes normais (ou o contra
   assentamento em volta do altar) e as arenas `MoonArenaIncursionLevel`/`SunArenaIncursionLevel`.
 - O portal de volta e um mob (`returnportal`, `IncursionLevel.getReturnPortalPosition()`), no centro do circulo de
   chegada de `IncursionBiome.generateEntrance` (diametro 30, ou 20 num bioma; 1,5x com a vantagem `BIGGER_ARENA`).
-  O portal do chefe e o chefe aparecem nesse circulo: ele e a arena da luta.
+  O portal do chefe e o chefe aparecem nesse circulo (`getBossSpawnPosition()`), menos no Ferro-Velho (Scrapyard):
+  `ScrapyardIncursionLevel` poe o chefe dentro do `ScrapyardArenaPreset` (53x78, no topo do nivel, longe do portal),
+  cujos blocos sao protegidos (`setProtectedArea` -> `regionManager.setTileProtected`; o jogador nao quebra nada la).
+  As Ruinas de Assentamento tambem protegem a borda de 5 blocos.
 - Missao de extracao: `ExtractionIncursionEvent.init` (logo depois da geracao) conta os objetos com
   `isIncursionExtractionObject` (minerios como `tungstenoredeeprock`, `FuelSkullEncasingObject`, `PearlescentShardObject`)
   e a missao termina quando 80% deles foram quebrados. Esses mesmos minerios existem nas cavernas profundas (etapa 1).
+  Os 9 biomas de caverna e castelo geram objetos de extracao.
+- As Ruinas de Assentamento so usam a missao de ascensao (`BiomeAscendedIncursionData`): `AscendedIncursionEvent.init`
+  conta os pilares (`ascendedpylon`, `AscendedPylonObject`, 3 por nivel via `AscendedPylonAreaPreset`) e a missao
+  termina quando todos foram quebrados; sem pilares ela termina na hora.
+- Os minerios de recurso (`upgradeShardsRockID`, `alchemyShardsRockID`, `essenceRockID`, tungstenio, minerios da
+  cripta) tem `GameObject.isOre` (`RockOreObject`, `SingleOreRockSmall`). As vantagens geram presets e veios
+  (`generatePresetsBasedOnPerks`, `generateOresBasedOnPerks`: `EssenceVeinCanSpawnPerk`, `MegaUpgradeShardVeinPerk`)
+  dentro do construtor do nivel, antes do hook; so `onIncursionLevelGenerated` roda depois.
 - Recompensas caem no chao ao completar (`markCanComplete`); nao ha bau de recompensa.
 
 ## Objetivos
@@ -46,10 +57,13 @@ caixa propria para quem quer o mundo em caos e as incursoes normais (ou o contra
 - Mesmas decisoes por bloco, modos, densidade, objetos invalidos -> ar, baus sorteados com 50% de loot e a passada
   final no nivel inteiro da etapa 2 (margens recalculadas, objetos invalidos -> ar com vizinhos rechecados).
 - Preservados (tile e todas as camadas como gerados):
-  - em todos os modos: os da etapa 1 (protegidos por classe) e todo bloco cujo objeto tem `isIncursionExtractionObject`
-    (so nas incursoes; na etapa 1 nada muda);
-  - fora do Caos Total: os da etapa 1 (multi-bloco, baus com itens, sem categoria) e o circulo da arena em volta do
-    portal de volta (raio 16 blocos, 23 com `BIGGER_ARENA`).
+  - em todos os modos: os da etapa 1 (protegidos por classe) e, so nas incursoes (na etapa 1/2 nada muda), todo bloco
+    com, em qualquer camada, um objeto que a missao conta (`isIncursionExtractionObject`, pilar `AscendedPylonObject`)
+    ou um minerio (`GameObject.isOre`: fragmentos, essencias, tungstenio, cripta, veios das vantagens), e todo bloco
+    protegido (`isTileProtectedByRegion`: a arena do Ferro-Velho, a borda das Ruinas);
+  - fora do Caos Total: os da etapa 1 (multi-bloco, baus com itens, sem categoria) e os circulos da arena em volta do
+    portal de volta e de `getBossSpawnPosition()` (raio 16 blocos, 23 com `BIGGER_ARENA`; os dois sao o mesmo ponto
+    fora do Ferro-Velho).
 - Aneis seguros (todos os modos): o portal de volta e cada mob que a geracao colocou, mais objetos `isEntrance`,
   calculados no nivel inteiro.
 - Sem conserto de caminho: as incursoes sao cavernas abertas e, fora do Caos Total, ar continua ar.
@@ -63,7 +77,7 @@ caixa propria para quem quer o mundo em caos e as incursoes normais (ou o contra
 
 ## Anti-objetivos
 
-- Missao de extracao impossivel (minerios trocados ou contagem zerada).
+- Missao de extracao ou de ascensao impossivel (objetos da missao trocados ou contagem zerada).
 - Chegar dentro de parede, lava ou objeto; arena do chefe cheia de objetos ou liquido fora do Caos Total.
 - Crash, erro no log ou objeto quebrado ao entrar.
 - Mudar qualquer coisa com `worldGenIncursions` desligado, ou mudar a etapa 1/2.
@@ -80,9 +94,10 @@ caixa propria para quem quer o mundo em caos e as incursoes normais (ou o contra
 
 ## Escolhas minhas (podem ser revistas)
 
-- Minerios de extracao preservados tambem no Caos Total (sem eles a missao trava).
+- Minerios de extracao e pilares preservados tambem no Caos Total (sem eles a missao trava ou acaba na hora), e os
+  minerios de recurso tambem (sao a recompensa de explorar a incursao).
 - O circulo da arena e preservado inteiro fora do Caos Total (raio 16/23 cobre o diametro 30/45 do jogo); no Caos Total
-  sobra so o anel do portal.
+  sobra so o anel do portal (e os blocos protegidos, como a arena do Ferro-Velho).
 - Testes no `srs test`: cada incursao gerada em memoria pelo caminho do hook, com identificador proprio do teste,
   conferida bloco a bloco; a Ruinas de Assentamento, que precisa de um altar, so se der para testar sem mexer no mundo
   (senao pulada com linha no log).

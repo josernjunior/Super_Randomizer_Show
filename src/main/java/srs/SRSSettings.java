@@ -327,7 +327,7 @@ public class SRSSettings extends ModSettings {
 
         data.addBoolean("worldGen", worldGen, "19 - Mundo: randomiza a geracao das areas novas da superficie e das cavernas");
         data.addBoolean("worldGenDungeons", worldGenDungeons, "19 - Mundo: tambem sorteia a Dungeon e o Templo novos (mesmo modo e densidade; arenas dos chefes ficam como estao)");
-        data.addBoolean("worldGenIncursions", worldGenIncursions, "19 - Mundo: tambem sorteia as incursoes novas (mesmo modo e densidade; minerios da extracao e arena do chefe ficam; Lua e Sol ficam como estao)");
+        data.addBoolean("worldGenIncursions", worldGenIncursions, "19 - Mundo: tambem sorteia as incursoes em que ninguem entrou ainda (mesmo modo e densidade; minerios, pilares, areas protegidas e arenas do chefe ficam; Lua e Sol ficam como estao)");
         data.addSafeString("worldGenMode", worldGenMode, "total = caos total, apaga cavernas, baus e vilas; escadas e entradas ficam |respectful = caos respeitoso, mantem o desenho do mundo | category = cada bloco vira outro da mesma categoria | walls = so paredes e rochas");
         data.addFloat("worldGenDensity", worldGenDensity, "19 - Mundo, so no caos total: chance de cada bloco ter um objeto (0.0 a 0.9)");
 

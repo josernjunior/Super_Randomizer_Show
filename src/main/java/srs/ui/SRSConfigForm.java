@@ -504,8 +504,8 @@ public class SRSConfigForm extends Form {
         dropdown(1, modeText, worldGenModes, s -> s.worldGenMode, (s, v) -> s.worldGenMode = v, () -> edit.worldGen);
         slider(1, t("Densidade de objetos (só no Caos Total)", "Object density (Total Chaos only)"), 0.0F, 0.9F, 0.05F, PERCENT,
                 s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v);
-        note(1, t("Só vale para áreas ainda não exploradas do mundo e para incursões abertas depois. As arenas dos chefes não mudam.",
-                "Only affects areas of the world not explored yet and incursions opened afterwards. Boss arenas don't change."));
+        note(1, t("Só vale para áreas ainda não exploradas do mundo e para incursões em que ninguém entrou ainda. As arenas dos chefes não mudam.",
+                "Only affects areas of the world not explored yet and incursions nobody has entered yet. Boss arenas don't change."));
 
         section(t("Avançado", "Advanced"));
         check(0, t("Gravar o arquivo de spoiler com todas as trocas", "Write the spoiler file with every swap"), s -> s.spoilerLog,
