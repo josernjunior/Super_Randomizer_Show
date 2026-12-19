@@ -517,7 +517,7 @@ public class SRSConfigForm extends Form {
         worldGenModes.put("allbiomes", t("Troca de Todos os Biomas (terreno da superfície, mobs e música de qualquer bioma)", "All Biome Swap (surface terrain, mobs and music from any biome)"));
         dropdown(1, modeText, worldGenModes, s -> s.worldGenMode, (s, v) -> s.worldGenMode = v, () -> edit.worldGen);
         slider(1, t("Densidade de objetos (só no Caos Total)", "Object density (Total Chaos only)"), 0.0F, 0.9F, 0.05F, PERCENT,
-                s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v);
+                s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v, () -> edit.worldGen && "total".equals(edit.worldGenMode));
         note(1, t("Só vale para áreas ainda não exploradas do mundo e para incursões em que ninguém entrou ainda. As arenas dos chefes não mudam.",
                 "Only affects areas of the world not explored yet and incursions nobody has entered yet. Boss arenas don't change."));
         note(1, t("Nos modos de troca de biomas, Dungeon, Templo, Incursões e a densidade não valem.",
@@ -656,19 +656,45 @@ public class SRSConfigForm extends Form {
 
     private void slider(int indent, String text, float min, float max, float step, int format,
                         Function<SRSSettings, Float> getter, BiConsumer<SRSSettings, Float> setter) {
+        slider(indent, text, min, max, step, format, getter, setter, null);
+    }
+
+    private void slider(int indent, String text, float min, float max, float step, int format,
+                        Function<SRSSettings, Float> getter, BiConsumer<SRSSettings, Float> setter, BooleanSupplier enabledWhen) {
         if (!visible) return;
         int ticks = Math.round((max - min) / step);
         int start = Math.max(0, Math.min(ticks, Math.round((getter.apply(edit) - min) / step)));
+        boolean[] on = {true};
         FormSlider slider = new FormSlider(text, x(indent), 0, start, 0, ticks, Math.min(420, width(indent))) {
             @Override
             public String getValueText() {
                 return format(min + getValue() * step, format);
+            }
+
+            @Override
+            public void handleInputEvent(necesse.engine.input.InputEvent event, necesse.engine.gameLoop.tickManager.TickManager tickManager, necesse.entity.mobs.PlayerMob perspective) {
+                if (on[0]) super.handleInputEvent(event, tickManager, perspective);
+            }
+
+            @Override
+            public void handleControllerEvent(necesse.engine.input.controller.ControllerEvent event, necesse.engine.gameLoop.tickManager.TickManager tickManager, necesse.entity.mobs.PlayerMob perspective) {
+                if (on[0]) super.handleControllerEvent(event, tickManager, perspective);
+            }
+
+            @Override
+            public void draw(necesse.engine.gameLoop.tickManager.TickManager tickManager, necesse.entity.mobs.PlayerMob perspective, java.awt.Rectangle renderBox) {
+                super.draw(tickManager, perspective, renderBox);
+                if (!on[0]) {
+                    java.awt.Rectangle b = getBoundingBox();
+                    necesse.gfx.Renderer.initQuadDraw(b.width, b.height).color(0.0F, 0.0F, 0.0F, 0.55F).draw(b.x, b.y);
+                }
             }
         };
         slider.drawValue = true;
         content.addComponent(slider);
         slider.setPosition(x(indent), flow.next(slider.getTotalHeight() + 8));
         slider.onChanged(e -> setter.accept(edit, round(min + slider.getValue() * step)));
+        if (enabledWhen != null) refreshers.add(() -> on[0] = enabledWhen.getAsBoolean());
     }
 
     private void dropdown(int indent, String text, Map<String, String> options, Function<SRSSettings, String> getter,
