@@ -73,6 +73,7 @@ import necesse.level.maps.biomes.MobChance;
 import necesse.level.maps.biomes.MobSpawnTable;
 import necesse.level.maps.levelData.settlementData.settler.personalities.PotionSellerSettlerPersonality;
 import srs.core.MobPools;
+import srs.core.SaveSlots;
 import srs.core.MobPools.Pool;
 import srs.SRSSettings;
 import srs.core.Presets;
@@ -124,6 +125,7 @@ public final class SelfTest {
 
         // Tela: pre-definicoes (logica pura, sem interface)
         testPresets(failures, log);
+        testSlots(failures, log);
 
         // 1 - natural spawn remapping goes through MobSpawnTable
         int spawnChecked = 0;
@@ -3414,6 +3416,125 @@ public final class SelfTest {
         out.addAll((java.util.Collection<MobChance>) chances.get(table));
         for (MobSpawnTable include : (java.util.Collection<MobSpawnTable>) includes.get(table)) out.addAll(mobChances(include));
         return out;
+    }
+
+    // ---- Tela: espacos de save ----
+
+    private static void deleteTree(java.io.File f) {
+        java.io.File[] kids = f.listFiles();
+        if (kids != null) for (java.io.File k : kids) deleteTree(k);
+        f.delete();
+    }
+
+    private static void testSlots(Map<String, Integer> failures, Consumer<String> log) {
+        int before = 0;
+        for (int v : failures.values()) before += v;
+        java.io.File dir = new java.io.File(necesse.engine.GlobalData.cfgPath(), "srs-slot-test");
+        deleteTree(dir);
+        dir.mkdirs();
+        try {
+            SaveSlots slots = new SaveSlots(dir);
+            try {
+                testSlotRoundtrip(failures, slots);
+            } catch (Throwable t) {
+                fail(failures, "slot-roundtrip", t);
+            }
+            try {
+                testSlotIsolated(failures, slots);
+            } catch (Throwable t) {
+                fail(failures, "slot-isolated", t);
+            }
+            try {
+                testSlotBad(failures, slots);
+            } catch (Throwable t) {
+                fail(failures, "slot-bad", t);
+            }
+            try {
+                testSlotName(failures, slots);
+            } catch (Throwable t) {
+                fail(failures, "slot-name", t);
+            }
+        } finally {
+            deleteTree(dir);
+        }
+        int after = 0;
+        for (int v : failures.values()) after += v;
+        log.accept("Tela: espacos de save: " + (after - before) + " falhas");
+    }
+
+    private static void slotCheck(Map<String, Integer> failures, String name, boolean ok, String msg) {
+        if (!ok) fail(failures, name, new IllegalStateException(msg));
+    }
+
+    private static void testSlotRoundtrip(Map<String, Integer> failures, SaveSlots slots) {
+        SRSSettings s = strangeSettings();
+        slotCheck(failures, "slot-roundtrip", slots.write(1, s, true), "write falhou");
+        SaveSlots.Slot r = slots.read(1);
+        slotCheck(failures, "slot-roundtrip", r.state == SaveSlots.State.OK, "estado " + r.state);
+        slotCheck(failures, "slot-roundtrip", r.settings != null && r.settings.toScript().equals(s.toScript()), "script diferente");
+        slotCheck(failures, "slot-roundtrip", r.name != null && !r.name.isEmpty(), "sem nome");
+        slotCheck(failures, "slot-roundtrip", r.date != null && !r.date.isEmpty(), "sem data");
+        slotCheck(failures, "slot-roundtrip", slots.file(1).getName().endsWith("-save1.cfg"), "nome do arquivo " + slots.file(1));
+        slotCheck(failures, "slot-roundtrip", slots.read(2).state == SaveSlots.State.EMPTY, "espaco 2 nao vazio");
+        slots.delete(1);
+    }
+
+    private static void testSlotIsolated(Map<String, Integer> failures, SaveSlots slots) {
+        String[] scripts = new String[SaveSlots.COUNT + 1];
+        for (int n = 1; n <= SaveSlots.COUNT; n++) {
+            SRSSettings s = new SRSSettings();
+            s.seed = 1000L + n;
+            slotCheck(failures, "slot-isolated", slots.write(n, s, false), "write " + n);
+            scripts[n] = s.toScript();
+        }
+        slotCheck(failures, "slot-isolated", slots.delete(4), "delete 4");
+        SRSSettings novo = new SRSSettings();
+        novo.seed = 777L;
+        slotCheck(failures, "slot-isolated", slots.write(6, novo, false), "write 6");
+        scripts[6] = novo.toScript();
+        for (int n = 1; n <= SaveSlots.COUNT; n++) {
+            SaveSlots.Slot r = slots.read(n);
+            if (n == 4) {
+                slotCheck(failures, "slot-isolated", r.state == SaveSlots.State.EMPTY, "4 deveria estar vazio: " + r.state);
+            } else {
+                slotCheck(failures, "slot-isolated", r.state == SaveSlots.State.OK && r.settings.toScript().equals(scripts[n]), "espaco " + n + " mudou");
+            }
+        }
+        slotCheck(failures, "slot-isolated", slots.delete(4), "delete de vazio deve dar ok");
+        for (int n = 1; n <= SaveSlots.COUNT; n++) slots.delete(n);
+    }
+
+    private static void testSlotBad(Map<String, Integer> failures, SaveSlots slots) throws java.io.IOException {
+        java.nio.file.Files.write(slots.file(1).toPath(), new byte[0]);
+        byte[] junk = new byte[300];
+        new java.util.Random(5).nextBytes(junk);
+        java.nio.file.Files.write(slots.file(2).toPath(), junk);
+        java.nio.file.Files.write(slots.file(3).toPath(), "nome=Teste\ndata=01/01/26 10:00\n".getBytes("UTF-8"));
+        String other = "nome=Antiga\ndata=01/01/26 10:00\n{\n\tSETTINGS = {\n\t\tchaveDesconhecida = 5,\n\t\tspoilerLog = false\n\t}\n}\n";
+        java.nio.file.Files.write(slots.file(4).toPath(), other.getBytes("UTF-8"));
+        for (int n = 1; n <= 3; n++) {
+            SaveSlots.Slot r = slots.read(n);
+            slotCheck(failures, "slot-bad", r.state == SaveSlots.State.UNREADABLE, "espaco " + n + " deveria ser ilegivel: " + r.state);
+        }
+        SaveSlots.Slot r = slots.read(4);
+        slotCheck(failures, "slot-bad", r.state == SaveSlots.State.OK, "de outra versao: " + r.state);
+        if (r.state == SaveSlots.State.OK) {
+            SRSSettings def = new SRSSettings();
+            slotCheck(failures, "slot-bad", !r.settings.spoilerLog, "chave presente nao carregou");
+            r.settings.spoilerLog = def.spoilerLog;
+            slotCheck(failures, "slot-bad", r.settings.toScript().equals(def.toScript()), "chaves faltando nao ficaram no padrao");
+        }
+        for (int n = 1; n <= SaveSlots.COUNT; n++) slots.delete(n);
+    }
+
+    private static void testSlotName(Map<String, Integer> failures, SaveSlots slots) {
+        SRSSettings s = new SRSSettings();
+        Presets.apply(Presets.difficulties().get(5), s);
+        slotCheck(failures, "slot-name", slots.write(1, s, true), "write pt");
+        slotCheck(failures, "slot-name", "\u00c1rduo".equals(slots.read(1).name), "pt: " + slots.read(1).name);
+        slotCheck(failures, "slot-name", slots.write(1, s, false), "write en");
+        slotCheck(failures, "slot-name", "Arduous".equals(slots.read(1).name), "en: " + slots.read(1).name);
+        slots.delete(1);
     }
 
     // ---- Tela: pre-definicoes ----
