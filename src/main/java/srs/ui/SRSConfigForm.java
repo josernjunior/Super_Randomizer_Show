@@ -187,7 +187,7 @@ public class SRSConfigForm extends Form {
     private static final int NUMBER_TAB_WIDTH = 33;
 
     /**
-     * One Necesse tab per section along the top edge of the form: its number as the label ("Avançado"/"Advanced" has none),
+     * One Necesse tab per section along the top edge of the form: its number as the label,
      * its name as the tooltip. They're drawn outside the form, so they live in the screen next to it.
      */
     private void addTabs() {
@@ -196,8 +196,8 @@ public class SRSConfigForm extends Form {
             final int index = i;
             String title = sectionTitles.get(i);
             int split = title.indexOf(" - ");
-            String label = split < 0 ? title : title.substring(0, split);
-            String tooltip = split < 0 ? null : title.substring(split + 3);
+            String label = title.substring(0, split);
+            String tooltip = title.substring(split + 3);
             int width = NUMBER_TAB_WIDTH;
             FormTabTextComponent tab = screen.addComponent(new FormTabTextComponent(label, tooltip, this, x, FormInputSize.SIZE_20, width) {
                 @Override
@@ -866,22 +866,23 @@ public class SRSConfigForm extends Form {
 
     /** The 7 rows "Space N - name (date)". In choosing mode they only have "Save here". */
     private void slotRows(boolean choosing) {
-        int buttonWidth = 96;
+        int buttonWidth = 110;
         int buttons = choosing ? 1 : 3;
-        int labelWidth = width(0) - buttons * (buttonWidth + 6) - 6;
+        int labelWidth = Math.max(120, width(0) - buttons * (buttonWidth + 6) - 6);
         for (int n = 1; n <= SaveSlots.COUNT; n++) {
             final int slot = n;
+            int y = flow.next();
             SaveSlots.Slot info = slots.read(n);
             String text;
             if (info.state == SaveSlots.State.EMPTY) {
-                text = t("Espaço " + n + " — vazio", "Slot " + n + " — empty");
+                text = t("Espaço " + n + " - vazio", "Slot " + n + " - empty");
             } else if (info.state == SaveSlots.State.UNREADABLE) {
-                text = t("Espaço " + n + " — ilegível", "Slot " + n + " — unreadable");
+                text = t("Espaço " + n + " - ilegível", "Slot " + n + " - unreadable");
             } else {
-                text = t("Espaço " + n + " — ", "Slot " + n + " — ") + info.name + " (" + info.date + ")";
+                text = t("Espaço " + n + " - ", "Slot " + n + " - ") + info.name + " (" + info.date + ")";
             }
-            int y = flow.next(32);
-            content.addComponent(new FormLabel(text, new FontOptions(14), -1, x(0), y + 5, labelWidth));
+            FormLabel rowLabel = content.addComponent(new FormLabel(text, new FontOptions(14), -1, x(0), y + 5, labelWidth));
+            flow.next(Math.max(32, rowLabel.getHeight() + 10));
             int x = x(0) + width(0) - buttons * (buttonWidth + 6) + 6;
             content.addComponent(new FormTextButton(t("Salvar aqui", "Save here"), x, y, buttonWidth, FormInputSize.SIZE_24, ButtonColor.BASE))
                     .onClicked(e -> saveHere(slot));
@@ -981,6 +982,7 @@ public class SRSConfigForm extends Form {
     }
 
     private void loadSlot(int n, SaveSlots.Slot info) {
+        pendingPreset = null;
         long seed = edit.seed;
         edit = copy(info.settings);
         edit.seed = seed;
@@ -999,7 +1001,7 @@ public class SRSConfigForm extends Form {
         }, this::showScreen);
     }
 
-    /** The 3 button dialog, added to the mods menu on first use and reused. */
+    /** The 3 button dialog, added to the mods menu on first use (once per screen) and removed on close. */
     private ChoiceDialog choiceDialog() {
         if (choiceDialog == null) choiceDialog = modsForm.addComponent(new ChoiceDialog("srschoice"));
         return choiceDialog;
@@ -1041,6 +1043,7 @@ public class SRSConfigForm extends Form {
 
     private void resetDefaults() {
         pull();
+        pendingPreset = null;
         long seed = edit.seed;
         edit = new SRSSettings();
         edit.seed = seed;
@@ -1084,6 +1087,7 @@ public class SRSConfigForm extends Form {
 
     /** Leaves this screen and removes it from the mods menu. */
     private void close() {
+        if (choiceDialog != null) modsForm.removeComponent(choiceDialog);
         modsForm.makeCurrent(modsMain);
         modsForm.removeComponent(screen);
     }

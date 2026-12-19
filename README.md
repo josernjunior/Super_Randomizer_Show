@@ -54,13 +54,13 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 
 1. **Tranquilo**: inimigos fracos (dano x0,4-0,6), armas fortes, drops e ajudas generosos, lojas baratas.
 2. **Leve**: um degrau acima do Tranquilo, ainda com muita folga.
-3. **Brando**: perto do padrão antigo do mod, sem IA extra.
+3. **Brando**: o padrão do mod, sem IA extra.
 4. **Equilibrado**: o meio do caminho; liga a IA extra para inimigos (sem chefes).
 5. **Firme**: inimigos um pouco mais fortes que o normal e drops um pouco menores.
 6. **Árduo**: IA extra também nos chefes; o jogo deixa de dar as Almas dos Dragões garantidas.
 7. **Severo**: inimigos bem mais fortes (dano até x1,6, vida até x1,8), lojas mais caras.
 8. **Implacável**: sem Poção de Ressureição grátis, armas mais fracas, drops escassos.
-9. **Brutal**: dano até x2,3 e vida até x2,5, empurrão quase nulo, lojas muito caras.
+9. **Brutal**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
 10. **Supremo**: o extremo (dano e vida até x3,0, drops de x0,2 a x0,8, preços até x3,0).
 
 **5 caos** mudam tudo (menos a seed, o spoiler e as listas de exceções) e põem o desafio no nível Equilibrado; depois dá para aplicar uma dificuldade por cima:
@@ -69,7 +69,9 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 2. **Variação**: o padrão do mod.
 3. **Desordem**: receitas, lojas por NPC, visuais, sons com rotação, traduções e mundo respeitoso.
 4. **Turbulência**: drops totalmente aleatórios, receitas 100%, visuais em qualquer um com Troca Bugada, projéteis, mundo por categoria e Dungeon.
-5. **Caos Absoluto**: tudo no máximo, inclusive todos os biomas e as traduções de todos os idiomas.
+5. **Caos Absoluto**: tudo no máximo, inclusive todos os biomas e as traduções de todos os idiomas (em "Troca de Todos os Biomas", as opções de Dungeon e incursões e a densidade não valem, só funcionam nos modos de blocos).
+
+O padrão puro do mod (depois de "Restaurar padrão") é salvo como "Personalizada", porque o caos "Variação" inclui o desafio Equilibrado.
 
 **7 espaços de save** guardam a configuração da tela (com o nome automático, por exemplo "Árduo", "Caos Absoluto + Brutal" ou "Personalizada", e a data). Cada espaço tem **Salvar aqui**, **Carregar** e **Apagar**; sobrescrever, apagar e carregar com mudanças não salvas pedem confirmação, e carregar mantém a seed da tela. Os arquivos ficam ao lado do cfg do mod, `%APPDATA%\Necesse\cfg\mods\josezito.srs-save1.cfg` até `josezito.srs-save7.cfg`, e valem para todos os mundos.
 

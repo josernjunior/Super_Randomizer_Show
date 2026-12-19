@@ -135,8 +135,8 @@ public final class Presets {
                     "Drops totalmente aleat\u00f3rios, receitas 100%, visuais em qualquer um, proj\u00e9teis, mundo e Dungeon",
                     "Fully random drops, recipes 100%, any visuals, projectiles, world and Dungeon"},
             {"c5", "Caos Absoluto", "Absolute Chaos",
-                    "Tudo no m\u00e1ximo: todas as trocas, todos os biomas, visuais redimensionados, tradu\u00e7\u00f5es de todos os idiomas",
-                    "Everything at the maximum: all swaps, every biome, resized visuals, words from every language"},
+                    "Tudo no m\u00e1ximo: todas as trocas, todos os biomas, visuais redimensionados, tradu\u00e7\u00f5es de todos os idiomas (em Troca de Todos os Biomas, Dungeon, incurs\u00f5es e densidade n\u00e3o valem)",
+                    "Everything at the maximum: all swaps, every biome, resized visuals, words from every language (in All Biome Swap, Dungeon, incursions and density do not apply)"},
     };
 
     private static final List<Preset> DIFFICULTIES;
@@ -271,7 +271,10 @@ public final class Presets {
     private static final String ALL_DROP_GROUPS = "enemies,bosses,critters,animals,rocks,trees,plants,crops,walls";
     private static final String ALL_SOUND_CATEGORIES = SRSSettings.DEFAULT_SOUND_CATEGORIES + ",notes";
 
-    /** Everything a chaos level changes beyond the mod defaults (the settings already hold the defaults here). */
+    /**
+     * Everything a chaos level changes beyond the mod defaults (the settings already hold the defaults here).
+     * A chaos never sets challenge fields itself: they always come from the "d4" (Equilibrado) row, applied after this.
+     */
     private static void applyChaosRow(String id, SRSSettings s) {
         if ("c1".equals(id)) {
             s.bossPool = "";
@@ -308,8 +311,6 @@ public final class Presets {
             s.worldGenMode = "respectful";
             s.translations = true;
             s.translationMode = "entries";
-            s.extraAI = true;
-            s.extraAIMode = ExtraAICatalog.NOBOSS;
         } else if ("c4".equals(id)) {
             s.drops = true;
             s.dropsMode = "all";
