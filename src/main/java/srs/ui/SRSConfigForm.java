@@ -514,7 +514,7 @@ public class SRSConfigForm extends Form {
         worldGenModes.put("category", t("Caos Categoria (cada bloco vira outro do mesmo tipo)", "Category Chaos (each block becomes another of its kind)"));
         worldGenModes.put("walls", t("Só Paredes", "Walls Only"));
         worldGenModes.put("biomes", t("Troca de Biomas Superficiais (cada bioma da superfície vira outro)", "Surface Biome Swap (each surface biome becomes another)"));
-        worldGenModes.put("allbiomes", t("Troca de Todos os Biomas (terreno da superfície, mobs e música de qualquer bioma)", "All Biome Swap (surface terrain, mobs and music from any biome)"));
+        worldGenModes.put("allbiomes", t("Troca de Todos os Biomas (terreno da superfície; clima e salas de baú das cavernas de qualquer bioma)", "All Biome Swap (surface terrain; weather and cave chest rooms from any biome)"));
         dropdown(1, modeText, worldGenModes, s -> s.worldGenMode, (s, v) -> s.worldGenMode = v, () -> edit.worldGen);
         slider(1, t("Densidade de objetos (só no Caos Total)", "Object density (Total Chaos only)"), 0.0F, 0.9F, 0.05F, PERCENT,
                 s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v, () -> edit.worldGen && "total".equals(edit.worldGenMode));

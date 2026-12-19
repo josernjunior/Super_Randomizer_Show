@@ -14,13 +14,15 @@ import necesse.level.maps.CaveLevel;
 import necesse.level.maps.DeepCaveLevel;
 import necesse.level.maps.Level;
 import necesse.level.maps.SurfaceLevel;
+import necesse.level.maps.biomes.Biome;
 import necesse.level.maps.regionSystem.Region;
 import srs.core.SRS;
 import srs.core.SeedRandom;
 
 /**
  * Pure decision of the biome swap modes of world generation (19): which surface biome's terrain each surface
- * biome is generated as, and (in allbiomes) which biome's mobs, music and weather each one gets.
+ * biome is generated as, and (in allbiomes) which biome's weather and cave chest rooms and ruins each one gets (its
+ * identity; mobs, music and everything else follow the terrain recorded in the block).
  * Decisions use string IDs only; the numeric arrays are lookups built from them in postInit.
  */
 public final class BiomeSwap {
@@ -31,12 +33,12 @@ public final class BiomeSwap {
     public static final List<String> ALL_CANDIDATES;
 
     /**
-     * Identities that are never drawn, found by the self test (wgb-identities) on 1.4.1:
-     * ascendedvoid: getMobSpawnTable and getCritterSpawnTable return null (ServerClient.getMobSpawnTable includes the
-     * table, so spawning there throws), its spawn rate is 0 and its music list is empty.
+     * Identities that are never drawn: the ones whose weather (canRain, getRainColor, getWindModifier and the wind
+     * limits) or cave chest rooms and ruins (getNew{Cave,DeepCave}{ChestRoom,Ruins}Preset) throw or give a null room,
+     * found by the self test (wgb-identities). None on 1.4.1: all 19 candidates pass (ascendedvoid, left out before
+     * for its null mob tables, now only lends weather and the default cave rooms, which work).
      */
-    public static final Set<String> EXCLUDED_IDENTITIES = Collections.unmodifiableSet(new TreeSet<String>(Arrays.asList(
-            "ascendedvoid")));
+    public static final Set<String> EXCLUDED_IDENTITIES = Collections.unmodifiableSet(new TreeSet<String>());
 
     static {
         List<String> l = new ArrayList<>(SURFACE);
@@ -80,8 +82,12 @@ public final class BiomeSwap {
         return out;
     }
 
-    /** True only with allbiomes active (set by build()): the identity applies to weather and cave chest rooms/ruins. */
-    public static volatile boolean identityOn;
+    /**
+     * True only with allbiomes active: the identity applies to weather and cave chest rooms/ruins. Written once, last,
+     * by build() in postInit, before any level exists, and read first on every Level.getBiome call (LevelGetBiomePatch),
+     * so it is a plain static field (the self test flips it on its own thread and puts it back).
+     */
+    public static boolean identityOn;
 
     /**
      * biomes: same as the terrain. allbiomes: one free draw per surface origin among every candidate but the excluded
@@ -106,7 +112,6 @@ public final class BiomeSwap {
         int n = BiomeRegistry.getTotalBiomes();
         terrainById = new int[n];
         identityById = new int[n];
-        identityOn = WorldGenPools.ALL_BIOMES.equalsIgnoreCase(SRS.settings().worldGenMode);
         originByTerrainId = new int[n];
         Arrays.fill(terrainById, -1);
         Arrays.fill(identityById, -1);
@@ -125,7 +130,17 @@ public final class BiomeSwap {
             identityById[o] = i;
             originByTerrainId[t] = o;
         }
+        Biome[] byTerrain = new Biome[n];
+        for (int t = 0; t < n; t++) {
+            int i = identityForTerrain(t);
+            if (i != t && i >= 0) byTerrain[t] = BiomeRegistry.getBiome(i);
+        }
+        identityByTerrain = byTerrain;
+        identityOn = WorldGenPools.ALL_BIOMES.equalsIgnoreCase(SRS.settings().worldGenMode);
     }
+
+    /** Identity biome by terrain biome ID; null where the identity is the terrain itself. */
+    private static Biome[] identityByTerrain = new Biome[0];
 
     /** Spoiler lines for section 19, only in biome modes. */
     static List<String> spoilerLines() {
@@ -135,7 +150,7 @@ public final class BiomeSwap {
         out.add("Terreno (bioma original -> gerado como): " + pairs(terrainMap(seed)));
         if (WorldGenPools.ALL_BIOMES.equalsIgnoreCase(SRS.settings().worldGenMode)) {
             out.add("Clima e salas de bau (bioma original -> de): " + pairs(identityMap(seed, WorldGenPools.ALL_BIOMES)));
-            out.add("Fora da identidade: " + String.join(", ", new TreeSet<>(EXCLUDED_IDENTITIES)));
+            out.add("Fora da identidade: " + (EXCLUDED_IDENTITIES.isEmpty() ? "nenhum" : String.join(", ", new TreeSet<>(EXCLUDED_IDENTITIES))));
         }
         return out;
     }
@@ -170,16 +185,27 @@ public final class BiomeSwap {
     }
 
     /**
-     * Depth of the SurfaceLevel/CaveLevel/DeepCaveLevel.generateRegion calls running on this thread. Per thread and
-     * not per level or generator stack: the stack is created lazily inside the generation, and presets may load a
-     * neighbour region (a nested generation) on the same thread.
+     * Per thread state: the depth of the SurfaceLevel/CaveLevel/DeepCaveLevel.generateRegion calls running on this
+     * thread, and the identity contexts open on it. Per thread and not per level or generator stack: the stack is
+     * created lazily inside the generation, presets may load a neighbour region (a nested generation) on the same
+     * thread, and the rain rows are drawn on a pool of threads.
      */
-    private static final ThreadLocal<int[]> DEPTH = new ThreadLocal<int[]>() {
+    private static final class State {
+        int depth;
+        /** Generation depth each open identity context was opened at, innermost last. */
+        int[] contexts = new int[4];
+        int open;
+    }
+
+    private static final ThreadLocal<State> STATE = new ThreadLocal<State>() {
         @Override
-        protected int[] initialValue() {
-            return new int[1];
+        protected State initialValue() {
+            return new State();
         }
     };
+
+    /** Identity contexts open on every thread together: 0 lets Level.getBiome skip the thread local. */
+    private static final java.util.concurrent.atomic.AtomicInteger OPEN = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Generations that turned the swap on in this session (for the self test). */
     private static final java.util.concurrent.atomic.AtomicInteger ENTERED = new java.util.concurrent.atomic.AtomicInteger();
@@ -194,35 +220,119 @@ public final class BiomeSwap {
     /** Enter of generateRegion: turns the swap on for this thread. */
     public static void enterGeneration(Level level) {
         if (!swaps(level)) return;
-        DEPTH.get()[0]++;
+        STATE.get().depth++;
         ENTERED.incrementAndGet();
-    }
-
-    /**
-     * Enter of WorldEntity.runPresetGenerationInRegion. In allbiomes this no longer rewrites anything: every block
-     * records its terrain, like biomes. The hook stays because the weather and chest room identity context (a later
-     * step) starts here.
-     */
-    public static void presetsStarting(Region region) {
     }
 
     /** Exit of generateRegion, also when it threw: turns the swap off. */
     public static void exitGeneration(Level level, Region region, boolean ok) {
         if (!swaps(level)) return;
-        int[] depth = DEPTH.get();
-        if (depth[0] > 0) depth[0]--;
+        State s = STATE.get();
+        if (s.depth > 0) s.depth--;
     }
 
     /** Exit of BiomeGeneratorStack.getExpensiveBiomeID/getSpreadBiomeID: the swapped terrain while a generation runs. */
     public static int swapGenerated(int biomeID) {
-        if (terrainById.length == 0 || DEPTH.get()[0] <= 0) return biomeID;
+        if (terrainById.length == 0 || STATE.get().depth <= 0) return biomeID;
         int t = terrain(biomeID);
         return t < 0 ? biomeID : t;
     }
 
+    /** Self test: called with each region whose presets are about to run, after the identity context decision. */
+    public static volatile java.util.function.Consumer<Region> presetProbe;
+
+    /**
+     * Name of LevelDrawUtils' synthetic lambda that draws one row of rain (RainRowPatch, self test): the one inside
+     * addRainDrawProcesses that calls Level.getBiome and Biome.canRain/getRainTexture/getRainColor. javac numbers
+     * lambdas per class, so a game update can change it: find it again with
+     * {@code javap -p -c -cp Necesse.jar necesse.gfx.drawables.LevelDrawUtils}.
+     */
+    public static final String RAIN_ROW_LAMBDA = "lambda$addRainDrawProcesses$33";
+
+    private static void open(State s) {
+        if (s.open == s.contexts.length) s.contexts = Arrays.copyOf(s.contexts, s.open * 2);
+        s.contexts[s.open++] = s.depth;
+        OPEN.incrementAndGet();
+    }
+
+    /**
+     * Opens an identity context on this thread (weather: wind per block, a row of rain; self test), only with
+     * allbiomes. It applies at the generation depth it was opened at (0 outside any generation), so a region generated
+     * inside it still reads its terrain. Returns whether it opened one: the caller closes it with exitIdentityContext
+     * only then, also when it threw.
+     */
+    public static boolean enterIdentityContext() {
+        if (!identityOn) return false;
+        open(STATE.get());
+        return true;
+    }
+
+    /** Closes the innermost identity context of this thread (only after an enter that returned true). */
+    public static void exitIdentityContext() {
+        State s = STATE.get();
+        if (s.open <= 0) return;
+        s.open--;
+        OPEN.decrementAndGet();
+    }
+
+    /**
+     * Enter of WorldEntity.runPresetGenerationInRegion, run by generateRegion after the terrain (every block records
+     * its terrain, like biomes). In allbiomes, the presets of a new cave or deep cave region run in an identity
+     * context: ChestRoomWorldPreset and CaveRuinsWorldPreset pick their room by level.getBiome at its centre, so the
+     * room comes from the identity. Only the exact CaveLevel and DeepCaveLevel (no chest rooms or ruins on the surface,
+     * where presets also read getBiome for shore tiles and villages) and only inside a generation on this thread (the
+     * context holds that depth: a region a preset makes generate, ensureRegionsAreGenerated, generates without it, and
+     * its own presets open their own). Returns whether it opened one (WorldEntityRunPresetGenerationPatch closes it on
+     * exit, also when the presets threw).
+     */
+    public static boolean presetsStarting(Region region) {
+        boolean opened = false;
+        if (identityOn && region != null && region.manager != null) {
+            Level level = region.manager.level;
+            State s = STATE.get();
+            if (level != null && !level.isClient() && s.depth > 0
+                    && (level.getClass() == CaveLevel.class || level.getClass() == DeepCaveLevel.class)) {
+                open(s);
+                opened = true;
+            }
+        }
+        java.util.function.Consumer<Region> probe = presetProbe;
+        if (probe != null && region != null) {
+            try {
+                probe.accept(region);
+            } catch (Throwable t) {
+                // an exception here would skip the exit advice and leave the context open
+                SRS.warn("mundo: sonda dos presets falhou: " + t);
+            }
+        }
+        return opened;
+    }
+
+    /**
+     * Exit of Level.getBiome(int, int), called only when identityOn: the identity of the terrain biome recorded there,
+     * inside an identity context opened at the current generation depth, on SurfaceLevel, CaveLevel and DeepCaveLevel
+     * exactly (client or server); the terrain everywhere else (mobs, music, fishing, crates, spawn items, journal...).
+     */
+    public static Biome identityBiome(Level level, Biome terrain) {
+        if (OPEN.get() == 0 || terrain == null || level == null) return terrain;
+        State s = STATE.get();
+        if (s.open == 0 || s.contexts[s.open - 1] != s.depth) return terrain;
+        Class<?> c = level.getClass();
+        if (c != SurfaceLevel.class && c != CaveLevel.class && c != DeepCaveLevel.class) return terrain;
+        Biome[] byTerrain = identityByTerrain;
+        int t = terrain.getID();
+        Biome identity = t >= 0 && t < byTerrain.length ? byTerrain[t] : null;
+        return identity == null ? terrain : identity;
+    }
+
+    /** Identity contexts open on this thread (self test). */
+    public static int openContexts() {
+        return STATE.get().open;
+    }
+
     /** Swap depth on this thread (self test). */
     public static int generating() {
-        return DEPTH.get()[0];
+        return STATE.get().depth;
     }
 
     /** Generations that turned the swap on in this session (self test). */

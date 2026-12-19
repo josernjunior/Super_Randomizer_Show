@@ -9,9 +9,8 @@ import srs.random.WorldGenRandomizer;
 
 /**
  * Feature 19. Biome modes: turns the biome swap on for this thread while a new DeepCaveLevel region is generated, and
- * off again on exit, also when the generation threw (so it never leaks into the world planning); on a normal exit
- * in allbiomes the region's biome layer gets the identities if its presets did not start (they normally get them
- * before the presets, WorldEntityRunPresetGenerationPatch). Block modes: rewrites the region right after the game
+ * off again on exit, also when the generation threw (so it never leaks into the world planning); every block
+ * records its terrain, in both biome modes. Block modes: rewrites the region right after the game
  * generated it, presets included, only when the generation did not throw (a region whose generation threw is
  * filled with water by the game and left alone).
  */
