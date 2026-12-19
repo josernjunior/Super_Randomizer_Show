@@ -16,6 +16,7 @@ import necesse.inventory.item.toolItem.ToolType;
 import necesse.inventory.lootTable.LootTable;
 import necesse.inventory.lootTable.LootTablePresets;
 import necesse.level.gameObject.GameObject;
+import necesse.level.gameObject.container.InventoryObject;
 import necesse.level.gameTile.GameTile;
 import srs.core.SRS;
 import srs.core.Spoiler;
@@ -164,8 +165,9 @@ public final class WorldGenPools {
         return cls.contains("Ladder") || cls.contains("Entrance") || cls.contains("Exit") || PROTECTED.matcher(object.getStringID()).matches();
     }
 
+    /** Storage the player can open: crates and the explosive barrel match the name but have no inventory. */
     public static boolean isChest(GameObject object) {
-        return object != null && CHEST.matcher(object.getStringID()).matches();
+        return object instanceof InventoryObject && CHEST.matcher(object.getStringID()).matches();
     }
 
     public static List<LootTable> chestLoot() {

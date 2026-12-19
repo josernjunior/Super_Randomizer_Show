@@ -1,0 +1,359 @@
+package srs.random;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import necesse.engine.registries.ObjectLayerRegistry;
+import necesse.engine.registries.ObjectRegistry;
+import necesse.engine.registries.TileRegistry;
+import necesse.engine.util.GameRandom;
+import necesse.engine.world.WorldEntity;
+import necesse.entity.mobs.Mob;
+import necesse.entity.objectEntity.ObjectEntity;
+import necesse.entity.objectEntity.interfaces.OEInventory;
+import necesse.inventory.Inventory;
+import necesse.inventory.lootTable.LootTable;
+import necesse.level.gameObject.GameObject;
+import necesse.level.gameTile.GameTile;
+import necesse.level.maps.CaveLevel;
+import necesse.level.maps.DeepCaveLevel;
+import necesse.level.maps.Level;
+import necesse.level.maps.SurfaceLevel;
+import necesse.level.maps.regionSystem.Region;
+import srs.core.SRS;
+import srs.core.SeedRandom;
+
+/**
+ * Feature 19: rewrites every newly generated region of the surface, cave and deep cave, block by block, right after
+ * the game generated it (presets included) and before it is lit and sent to clients.
+ * <p>
+ * The decisions ({@link #decideTile}, {@link #decideObject}) are pure: they only read the pools and a hash of the seed,
+ * the level and the position, so the same block always becomes the same thing on any machine.
+ */
+public final class WorldGenRandomizer {
+
+    public static final int SALT_TILE = 1;
+    public static final int SALT_HAS_OBJECT = 2;
+    public static final int SALT_OBJECT = 3;
+    public static final int SALT_ROTATION = 4;
+    public static final int SALT_LOOT = 5;
+    public static final int SALT_LOOT_TABLE = 6;
+
+    /** Self test only: while true, {@link #process} records what it read and kept. */
+    public static volatile boolean debug;
+    /** Self test only: block -> {original tile id, original base object id}, for every region processed while {@link #debug}. */
+    public static final Map<Point, int[]> lastOriginals = Collections.synchronizedMap(new HashMap<Point, int[]>());
+    /** Self test only: blocks that were safe points or preserved (left out of the decisions). */
+    public static final Set<Point> lastKept = Collections.synchronizedSet(new HashSet<Point>());
+    /** Self test only: blocks left exactly as generated (protected, multi-tile, unknown objects, chests with items). */
+    public static final Set<Point> lastPreserved = Collections.synchronizedSet(new HashSet<Point>());
+
+    private static final AtomicInteger processed = new AtomicInteger();
+    private static final AtomicInteger errors = new AtomicInteger();
+    private static final Map<String, List<GameObject>> tierPools = new ConcurrentHashMap<>();
+    private static volatile List<GameTile> solidTiles;
+
+    private WorldGenRandomizer() {
+    }
+
+    public static int processedRegions() {
+        return processed.get();
+    }
+
+    /** Exceptions caught while processing a region (the region keeps whatever was written so far). */
+    public static int errors() {
+        return errors.get();
+    }
+
+    public static long levelKey(Level level) {
+        return SeedRandom.mix(SRS.seed(), "worldgen:" + level.getIdentifier());
+    }
+
+    public static long tileHash(long levelKey, int tileX, int tileY, int salt) {
+        long z = levelKey ^ ((long) tileX * 0x9E3779B97F4A7C15L) ^ ((long) tileY * 0xC2B2AE3D27D4EB4FL) ^ ((long) salt * 0xD6E8FEB86659FD93L);
+        z += 0x9E3779B97F4A7C15L;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return z ^ (z >>> 31);
+    }
+
+    private static int index(long hash, int size) {
+        return (int) Math.floorMod(hash, (long) size);
+    }
+
+    private static double chance(long hash) {
+        return (hash >>> 11) * 0x1.0p-53;
+    }
+
+    private static String mode() {
+        String m = SRS.settings().worldGenMode;
+        return m == null ? "respectful" : m.toLowerCase(Locale.ROOT);
+    }
+
+    /** An original object that never changes outside the total chaos: protected, multi-tile or outside the pools. */
+    private static boolean keepsObject(GameObject original) {
+        return original != null && original.getID() != 0
+                && (WorldGenPools.isProtectedObject(original) || original.isMultiTile() || WorldGenPools.objectCategory(original) == null);
+    }
+
+    /**
+     * The tile a block gets. In the respectful mode it depends on the original object too: a block that had one never
+     * becomes liquid, so the object drawn for it can stand there.
+     */
+    public static int decideTile(long levelKey, int tileX, int tileY, GameTile original, GameObject originalObject) {
+        String mode = mode();
+        int keep = original == null ? 0 : original.getID();
+        if ("total".equals(mode)) return pickTile(WorldGenPools.tiles(), levelKey, tileX, tileY, keep);
+        if ("walls".equals(mode) || keepsObject(originalObject)) return keep;
+        if ("category".equals(mode)) {
+            String c = WorldGenPools.tileCategory(original);
+            return c == null ? keep : pickTile(WorldGenPools.tiles(c), levelKey, tileX, tileY, keep);
+        }
+        boolean hasObject = originalObject != null && originalObject.getID() != 0;
+        return pickTile(hasObject ? solidTiles() : WorldGenPools.tiles(), levelKey, tileX, tileY, keep);
+    }
+
+    /** The base layer object a block gets (0 = air), before the validity check on its new tile. */
+    public static int decideObject(long levelKey, int tileX, int tileY, GameObject original) {
+        String mode = mode();
+        int keep = original == null ? 0 : original.getID();
+        if ("total".equals(mode)) {
+            if (chance(tileHash(levelKey, tileX, tileY, SALT_HAS_OBJECT)) >= SRS.settings().worldGenDensity) return 0;
+            return pickObject(WorldGenPools.objects(), levelKey, tileX, tileY, 0);
+        }
+        if (keep == 0 || keepsObject(original)) return keep;
+        String c = WorldGenPools.objectCategory(original);
+        float tier = ("rocks".equals(c) || "walls".equals(c)) ? original.toolTier : Float.NaN;
+        if ("walls".equals(mode)) {
+            if (!"rocks".equals(c) && !"walls".equals(c)) return keep;
+            return pickObject(byTier("walls()", WorldGenPools.walls(), tier), levelKey, tileX, tileY, keep);
+        }
+        if ("category".equals(mode)) return pickObject(byTier(c, WorldGenPools.objects(c), tier), levelKey, tileX, tileY, keep);
+        return pickObject(byTier("objects()", WorldGenPools.objects(), tier), levelKey, tileX, tileY, keep);
+    }
+
+    private static int pickTile(List<GameTile> pool, long levelKey, int tileX, int tileY, int fallback) {
+        if (pool.isEmpty()) return fallback;
+        return pool.get(index(tileHash(levelKey, tileX, tileY, SALT_TILE), pool.size())).getID();
+    }
+
+    private static int pickObject(List<GameObject> pool, long levelKey, int tileX, int tileY, int fallback) {
+        if (pool.isEmpty()) return fallback;
+        return pool.get(index(tileHash(levelKey, tileX, tileY, SALT_OBJECT), pool.size())).getID();
+    }
+
+    private static List<GameTile> solidTiles() {
+        List<GameTile> s = solidTiles;
+        if (s == null) {
+            List<GameTile> out = new ArrayList<>();
+            for (GameTile t : WorldGenPools.tiles()) {
+                if (!"liquid".equals(WorldGenPools.tileCategory(t))) out.add(t);
+            }
+            s = Collections.unmodifiableList(out);
+            solidTiles = s;
+        }
+        return s;
+    }
+
+    /** The pool without objects harder to mine than the original rock/wall (NaN = no limit). Kept in pool order. */
+    private static List<GameObject> byTier(String name, List<GameObject> pool, float tier) {
+        if (Float.isNaN(tier)) return pool;
+        return tierPools.computeIfAbsent(name + "|" + tier, k -> {
+            List<GameObject> out = new ArrayList<>();
+            for (GameObject o : pool) {
+                if (o.toolTier <= tier) out.add(o);
+            }
+            return Collections.unmodifiableList(out);
+        });
+    }
+
+    /** Called on exit of the generateRegion of the surface, cave and deep cave levels (not when it threw). */
+    public static void process(Level level, Region region) {
+        if (level == null || region == null || !WorldGenPools.active() || level.isClient()) return;
+        if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
+        try {
+            apply(level, region);
+            processed.incrementAndGet();
+        } catch (Throwable t) {
+            errors.incrementAndGet();
+            SRS.warn("mundo: falha ao processar a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier() + ": " + t);
+            t.printStackTrace();
+        }
+    }
+
+    private static void apply(Level level, Region region) {
+        String mode = mode();
+        boolean total = "total".equals(mode);
+        long key = levelKey(level);
+        int w = region.tileWidth;
+        int h = region.tileHeight;
+        int ox = region.tileXOffset;
+        int oy = region.tileYOffset;
+        int layers = ObjectLayerRegistry.getTotalLayers();
+        Rectangle bounds = new Rectangle(ox, oy, w, h);
+
+        int[] tiles = new int[w * h];
+        int[] objects = new int[w * h];
+        // preserved: left exactly as generated; safe: walkable, original tile (never liquid), no object
+        boolean[] preserved = new boolean[w * h];
+        boolean[] safe = new boolean[w * h];
+
+        // 1. originals and preserved blocks
+        for (int rx = 0; rx < w; rx++) {
+            for (int ry = 0; ry < h; ry++) {
+                int i = rx * h + ry;
+                int x = ox + rx;
+                int y = oy + ry;
+                tiles[i] = region.tileLayer.getTileIDByRegion(rx, ry);
+                objects[i] = region.objectLayer.getObjectIDByRegion(0, rx, ry);
+                GameObject base = ObjectRegistry.getObject(objects[i]);
+                if (WorldGenPools.isProtectedObject(base)) {
+                    preserved[i] = true;
+                    markSafe(safe, ox, oy, w, h, x, y);
+                }
+                if (!total && (keepsObject(base) || isFullChest(level, base, x, y))) preserved[i] = true;
+                for (int layer = 0; layer < layers && !preserved[i]; layer++) {
+                    int id = region.objectLayer.getObjectIDByRegion(layer, rx, ry);
+                    if (id == 0) continue;
+                    GameObject o = ObjectRegistry.getObject(id);
+                    if (!o.isMultiTile()) continue;
+                    // total chaos clears whole multi-tile objects, except the ones reaching into another region
+                    if (!total || !bounds.contains(o.getMultiTile(region.objectLayer.getObjectRotationByRegion(layer, rx, ry)).getTileRectangle(x, y))) {
+                        preserved[i] = true;
+                    }
+                }
+            }
+        }
+
+        // 2. safe points: the world spawn, protected objects (above) and every mob the generation placed
+        WorldEntity world = level.getWorldEntity();
+        if (world != null && world.spawnTile != null && level.getIdentifier().equals(world.spawnLevelIdentifier)) {
+            markSafe(safe, ox, oy, w, h, world.spawnTile.x, world.spawnTile.y);
+        }
+        List<Mob> mobs = new ArrayList<>();
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs.getInRegion(region.regionX, region.regionY)) mobs.add(m);
+        }
+        for (Mob m : mobs) markSafe(safe, ox, oy, w, h, m.getTileX(), m.getTileY());
+
+        // 3. tiles first, so the objects are checked against their final ground
+        for (int rx = 0; rx < w; rx++) {
+            for (int ry = 0; ry < h; ry++) {
+                int i = rx * h + ry;
+                if (preserved[i]) continue;
+                int tile;
+                if (safe[i]) {
+                    tile = TileRegistry.getTile(tiles[i]).isLiquid ? TileRegistry.dirtID : tiles[i];
+                } else {
+                    tile = decideTile(key, ox + rx, oy + ry, TileRegistry.getTile(tiles[i]), ObjectRegistry.getObject(objects[i]));
+                }
+                if (tile != tiles[i]) region.tileLayer.setTileByRegion(rx, ry, tile);
+            }
+        }
+        // the game's own tile rules (water touching lava turns into rock) and the shores, which the objects'
+        // validity reads and the game only computes after generation
+        for (int rx = 0; rx < w; rx++) {
+            for (int ry = 0; ry < h; ry++) {
+                region.tileLayer.getTileByRegion(rx, ry).tickValid(level, ox + rx, oy + ry, true);
+            }
+        }
+        region.liquidData.updateShoresFull();
+
+        // 4. objects
+        boolean[] placed = new boolean[w * h];
+        for (int rx = 0; rx < w; rx++) {
+            for (int ry = 0; ry < h; ry++) {
+                int i = rx * h + ry;
+                if (preserved[i]) continue;
+                if (total || safe[i]) {
+                    for (int layer = 0; layer < layers; layer++) {
+                        if (region.objectLayer.getObjectIDByRegion(layer, rx, ry) != 0) region.objectLayer.setObjectByRegion(layer, rx, ry, 0);
+                    }
+                }
+                if (safe[i]) continue;
+                int x = ox + rx;
+                int y = oy + ry;
+                int object = decideObject(key, x, y, ObjectRegistry.getObject(objects[i]));
+                if (object == 0 || (!total && object == objects[i])) continue;
+                region.objectLayer.setObjectByRegion(0, rx, ry, object);
+                region.objectLayer.setObjectRotationByRegion(0, rx, ry, index(tileHash(key, x, y, SALT_ROTATION), 4));
+                placed[i] = true;
+            }
+        }
+
+        // 5. a drawn object that can't stand on its tile (a torch on water) becomes air instead of breaking later
+        for (int rx = 0; rx < w; rx++) {
+            for (int ry = 0; ry < h; ry++) {
+                int i = rx * h + ry;
+                if (!placed[i]) continue;
+                GameObject o = region.objectLayer.getObjectByRegion(0, rx, ry);
+                if (!o.isValid(level, 0, ox + rx, oy + ry)) {
+                    region.objectLayer.setObjectByRegion(0, rx, ry, 0);
+                    placed[i] = false;
+                }
+            }
+        }
+
+        // 6. drawn chests: half of them get the loot of one of the game's chest tables
+        List<LootTable> loot = WorldGenPools.chestLoot();
+        for (int rx = 0; rx < w && !loot.isEmpty(); rx++) {
+            for (int ry = 0; ry < h; ry++) {
+                int i = rx * h + ry;
+                if (!placed[i]) continue;
+                int x = ox + rx;
+                int y = oy + ry;
+                if (!WorldGenPools.isChest(region.objectLayer.getObjectByRegion(0, rx, ry))) continue;
+                long lootHash = tileHash(key, x, y, SALT_LOOT);
+                if (chance(lootHash) >= 0.5) continue;
+                ObjectEntity oe = level.entityManager.getObjectEntity(x, y);
+                if (oe == null || !oe.implementsOEInventory()) continue;
+                loot.get(index(tileHash(key, x, y, SALT_LOOT_TABLE), loot.size())).applyToLevel(new GameRandom(lootHash), 1F, level, x, y);
+            }
+        }
+
+        if (debug) {
+            for (int rx = 0; rx < w; rx++) {
+                for (int ry = 0; ry < h; ry++) {
+                    int i = rx * h + ry;
+                    Point p = new Point(ox + rx, oy + ry);
+                    lastOriginals.put(p, new int[]{tiles[i], objects[i]});
+                    if (preserved[i] || safe[i]) lastKept.add(p);
+                    if (preserved[i]) lastPreserved.add(p);
+                }
+            }
+        }
+    }
+
+    private static void markSafe(boolean[] safe, int ox, int oy, int w, int h, int cx, int cy) {
+        for (int x = cx - 1; x <= cx + 1; x++) {
+            for (int y = cy - 1; y <= cy + 1; y++) {
+                int rx = x - ox;
+                int ry = y - oy;
+                if (rx >= 0 && ry >= 0 && rx < w && ry < h) safe[rx * h + ry] = true;
+            }
+        }
+    }
+
+    /** A chest the generation filled: kept with its items outside the total chaos. */
+    private static boolean isFullChest(Level level, GameObject object, int x, int y) {
+        if (!WorldGenPools.isChest(object)) return false;
+        ObjectEntity oe = level.entityManager.getObjectEntity(x, y);
+        if (oe == null || !oe.implementsOEInventory()) return false;
+        Inventory inventory = ((OEInventory) oe).getInventory();
+        if (inventory == null) return false;
+        for (int s = 0; s < inventory.getSize(); s++) {
+            if (!inventory.isSlotClear(s)) return true;
+        }
+        return false;
+    }
+
+}

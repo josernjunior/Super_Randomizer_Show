@@ -83,6 +83,7 @@ import srs.random.EnchantmentRandomizer;
 import srs.random.EquipmentRandomizer;
 import srs.random.FishingRandomizer;
 import srs.random.WorldGenPools;
+import srs.random.WorldGenRandomizer;
 import srs.random.MobDamageRandomizer;
 import srs.random.MobHealthRandomizer;
 import srs.random.MobStatRandomizer;
@@ -670,6 +671,14 @@ public final class SelfTest {
             } catch (Throwable t) {
                 fail(failures, "mundo-pools", t);
             }
+            // 19 - mundo: regiao
+            try {
+                testWorldGen(level, tile, failures, log);
+            } catch (Throwable t) {
+                fail(failures, "wg", t);
+            } finally {
+                WorldGenRandomizer.debug = false;
+            }
         }
 
         String[][] bosses = MobChoices.bosses(SRS.settings().bossPool);
@@ -893,6 +902,277 @@ public final class SelfTest {
         } finally {
             guard.over();
         }
+    }
+
+    /**
+     * 19: generates a region far from the spawn with the debug record on and checks it against the pure decisions,
+     * the safe points, the preserved objects, broken multi-tile objects, chests and a save/unload/reload.
+     */
+    private static void testWorldGen(Level level, Point spawn, Map<String, Integer> failures, Consumer<String> log) {
+        String mode = SRS.settings().worldGenMode;
+        long key = WorldGenRandomizer.levelKey(level);
+
+        // wg-deterministic: the pure decisions give the same answer twice
+        GameRandom r = new GameRandom(19L);
+        List<necesse.level.gameTile.GameTile> tiles = WorldGenPools.tiles();
+        List<GameObject> objects = new ArrayList<>(WorldGenPools.objects());
+        objects.add(ObjectRegistry.getObject(0));
+        int differ = 0;
+        for (int i = 0; i < 1000; i++) {
+            int x = r.getIntBetween(-100000, 100000);
+            int y = r.getIntBetween(-100000, 100000);
+            necesse.level.gameTile.GameTile t = tiles.get(r.nextInt(tiles.size()));
+            GameObject o = objects.get(r.nextInt(objects.size()));
+            if (WorldGenRandomizer.decideTile(key, x, y, t, o) != WorldGenRandomizer.decideTile(key, x, y, t, o)
+                    || WorldGenRandomizer.decideObject(key, x, y, o) != WorldGenRandomizer.decideObject(key, x, y, o)) differ++;
+        }
+        if (differ > 0) fail(failures, "wg-deterministic", new IllegalStateException(differ + " de 1000 posicoes mudaram"));
+
+        // wg-chest: every chest of the pool gets an object entity with an inventory
+        Set<String> noInventory = new TreeSet<>();
+        for (GameObject o : WorldGenPools.objects()) {
+            if (!WorldGenPools.isChest(o)) continue;
+            necesse.entity.objectEntity.ObjectEntity oe = o.getNewObjectEntity(level, spawn.x, spawn.y);
+            if (oe == null || !oe.implementsOEInventory()) noInventory.add(o.getStringID());
+        }
+        if (!noInventory.isEmpty()) fail(failures, "wg-chest", new IllegalStateException("baus do pool sem inventario: " + noInventory));
+
+        // wg-safe: the spawn (processed when the world was created) and its 8 neighbors
+        if (level.getIdentifier().equals(level.getWorldEntity().spawnLevelIdentifier)) {
+            String bad = unsafeAround(level, spawn.x, spawn.y, null, null);
+            if (bad != null) fail(failures, "wg-safe", new IllegalStateException("spawn " + spawn.x + "," + spawn.y + ": " + bad));
+        }
+
+        // wg-region and the rest: a few new regions far from the spawn
+        int[] stats = new int[6];
+        int[][] offsets = {{3000, 0}, {3000, 400}, {3400, 200}, {3400, 600}, {3800, 0}, {3800, 400}, {4200, 200}, {4200, 600}};
+        for (int[] o : offsets) testWorldGenRegion(level, key, mode, spawn.x + o[0], spawn.y + o[1], stats, failures, log);
+        if (stats[2] + stats[3] >= 10 && (stats[2] == 0 || stats[3] == 0)) {
+            fail(failures, "wg-chest", new IllegalStateException(stats[2] + " baus sorteados com itens e " + stats[3] + " vazios"));
+        }
+        log.accept("Mundo (" + mode + "): " + WorldGenRandomizer.processedRegions() + " regioes processadas, regiao de teste "
+                + stats[0] + " chaos e " + stats[1] + " objetos trocados (" + offsets.length + " regioes de teste, " + stats[2]
+                + " baus sorteados com itens, " + stats[3] + " vazios, " + stats[4] + " mobs, assinatura " + Integer.toHexString(stats[5]) + ")");
+    }
+
+    /** stats: changed tiles, changed objects, drawn chests with items, empty drawn chests, mobs. */
+    private static void testWorldGenRegion(Level level, long key, String mode, int tx, int ty, int[] stats, Map<String, Integer> failures, Consumer<String> log) {
+        int rx = level.regionManager.getRegionCoordByTile(tx);
+        int ry = level.regionManager.getRegionCoordByTile(ty);
+        if (level.regionManager.isRegionLoaded(rx, ry)) {
+            fail(failures, "wg-region", new IllegalStateException("regiao de teste " + rx + "x" + ry + " ja carregada (use um mundo novo)"));
+            return;
+        }
+        int before = WorldGenRandomizer.processedRegions();
+        int errorsBefore = WorldGenRandomizer.errors();
+        WorldGenRandomizer.lastOriginals.clear();
+        WorldGenRandomizer.lastKept.clear();
+        WorldGenRandomizer.lastPreserved.clear();
+        WorldGenRandomizer.debug = true;
+        try {
+            level.regionManager.ensureTileIsLoaded(tx, ty);
+        } finally {
+            WorldGenRandomizer.debug = false;
+        }
+        if (WorldGenRandomizer.processedRegions() <= before) {
+            fail(failures, "wg-region", new IllegalStateException("processedRegions nao mudou (" + before + ")"));
+            return;
+        }
+        if (WorldGenRandomizer.errors() > errorsBefore) {
+            fail(failures, "wg-region", new IllegalStateException((WorldGenRandomizer.errors() - errorsBefore) + " excecoes ao processar"));
+        }
+        necesse.level.maps.regionSystem.Region region = level.regionManager.getRegion(rx, ry, false);
+        int x0 = region.tileXOffset;
+        int y0 = region.tileYOffset;
+        int x1 = x0 + region.tileWidth;
+        int y1 = y0 + region.tileHeight;
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+
+        int changedTiles = 0, changedObjects = 0, mismatch = 0, invalid = 0, broken = 0, modeBad = 0, preservedBad = 0;
+        int chestsFull = 0, chestsEmpty = 0, chestsBad = 0;
+        String firstMismatch = null;
+        String firstPreserved = null;
+        String firstMode = null;
+        Set<String> badChests = new TreeSet<>();
+        for (int x = x0; x < x1; x++) {
+            for (int y = y0; y < y1; y++) {
+                Point p = new Point(x, y);
+                int[] orig = WorldGenRandomizer.lastOriginals.get(p);
+                if (orig == null) {
+                    mismatch++;
+                    if (firstMismatch == null) firstMismatch = x + "," + y + " sem original gravado";
+                    continue;
+                }
+                int curTile = level.getTileID(x, y);
+                int curObj = level.getObjectID(x, y);
+                GameObject origObj = ObjectRegistry.getObject(orig[1]);
+                GameObject cur = ObjectRegistry.getObject(curObj);
+                if (curTile != orig[0]) changedTiles++;
+                if (curObj != orig[1]) changedObjects++;
+                boolean kept = WorldGenRandomizer.lastKept.contains(p);
+                boolean preserved = WorldGenRandomizer.lastPreserved.contains(p);
+
+                // wg-mode: protected objects and preserved blocks (multi-tile, chests with items...) never change, apart
+                // from the game's own rules: water touching new lava turns into rock, an object next to new water
+                // that can't stand on a shore is removed
+                boolean gameRuleTile = curTile == necesse.engine.registries.TileRegistry.getTileID("rocktile") && touchesLava(level, x, y);
+                boolean gameRuleObject = curObj == 0 && !origObj.isValid(level, 0, x, y);
+                if ((WorldGenPools.isProtectedObject(origObj) || preserved)
+                        && ((curObj != orig[1] && !gameRuleObject) || (preserved && curTile != orig[0] && !gameRuleTile))) {
+                    preservedBad++;
+                    if (firstPreserved == null) {
+                        firstPreserved = x + "," + y + ": " + necesse.engine.registries.TileRegistry.getTile(orig[0]).getStringID() + "/"
+                                + origObj.getStringID() + " -> " + level.getTile(x, y).getStringID() + "/" + cur.getStringID();
+                    }
+                } else if ((WorldGenPools.isProtectedObject(origObj) || preserved) && (curObj != orig[1] || curTile != orig[0])) {
+                    log.accept("Mundo: bloco preservado mudado pelas regras do jogo em " + x + "," + y + ": "
+                            + necesse.engine.registries.TileRegistry.getTile(orig[0]).getStringID() + "/" + origObj.getStringID() + " -> "
+                            + level.getTile(x, y).getStringID() + "/" + cur.getStringID());
+                }
+
+                // wg-multitile: every piece of a multi-tile object is there
+                for (int layer = 0; layer < layers; layer++) {
+                    GameObject o = level.getObject(layer, x, y);
+                    if (o.getID() == 0 || !o.isMultiTile()) continue;
+                    final int fl = layer;
+                    boolean whole = o.getMultiTile(level, layer, x, y).streamIDs(x, y)
+                            .allMatch(e -> level.getObjectID(fl, e.tileX, e.tileY) == e.value);
+                    if (!whole) broken++;
+                }
+
+                if (kept) continue;
+                // wg-match
+                int expectedTile = WorldGenRandomizer.decideTile(key, x, y, necesse.engine.registries.TileRegistry.getTile(orig[0]), origObj);
+                int expectedObj = WorldGenRandomizer.decideObject(key, x, y, origObj);
+                // the game's own rule: water touching lava turns into rock when the region is checked
+                boolean quenched = curTile == necesse.engine.registries.TileRegistry.getTileID("rocktile") && touchesLava(level, x, y)
+                        && (necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.WaterTile
+                        || necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.SpiritWaterTile);
+                boolean objOk = curObj == expectedObj || (curObj == 0 && (quenched || !ObjectRegistry.getObject(expectedObj).isValid(level, 0, x, y)));
+                if ((curTile != expectedTile && !quenched) || !objOk) {
+                    mismatch++;
+                    if (firstMismatch == null) {
+                        firstMismatch = x + "," + y + ": chao " + curTile + " esperado " + expectedTile + ", objeto " + cur.getStringID()
+                                + " esperado " + ObjectRegistry.getObject(expectedObj).getStringID();
+                    }
+                }
+                // wg-invalid
+                if (curObj != 0 && !cur.isValid(level, 0, x, y)) invalid++;
+                // wg-chest
+                if (curObj != 0 && WorldGenPools.isChest(cur) && ("total".equals(mode) || curObj != orig[1])) {
+                    necesse.entity.objectEntity.ObjectEntity oe = level.entityManager.getObjectEntity(x, y);
+                    if (oe == null || !oe.implementsOEInventory()) {
+                        chestsBad++;
+                        badChests.add(cur.getStringID());
+                    } else if (hasItems(((necesse.entity.objectEntity.interfaces.OEInventory) oe).getInventory())) {
+                        chestsFull++;
+                    } else {
+                        chestsEmpty++;
+                    }
+                }
+                // wg-mode (walls): only walls and rocks change (a painting or wall candle falls when the wall behind it
+                // became a rock: the game removes it, without drops, when it checks the new region)
+                if ("walls".equals(mode) && (curTile != orig[0] || (curObj != orig[1] && !WorldGenPools.walls().contains(origObj) && !gameRuleObject))) {
+                    modeBad++;
+                    if (firstMode == null) firstMode = x + "," + y + ": " + necesse.engine.registries.TileRegistry.getTile(orig[0]).getStringID() + "/" + origObj.getStringID() + " -> " + level.getTile(x, y).getStringID() + "/" + cur.getStringID();
+                }
+            }
+        }
+        if (mismatch > 0) fail(failures, "wg-match", new IllegalStateException(mismatch + " blocos diferentes, ex. " + firstMismatch));
+        if (invalid > 0) fail(failures, "wg-invalid", new IllegalStateException(invalid + " objetos invalidos no seu bloco"));
+        if (broken > 0) fail(failures, "wg-multitile", new IllegalStateException(broken + " objetos multi-bloco pela metade"));
+        if (chestsBad > 0) fail(failures, "wg-chest", new IllegalStateException(chestsBad + " baus sem inventario: " + badChests));
+        if (modeBad > 0) fail(failures, "wg-mode", new IllegalStateException(modeBad + " blocos mudaram fora de paredes/rochas, ex. " + firstMode));
+        if (preservedBad > 0) fail(failures, "wg-mode", new IllegalStateException(preservedBad + " objetos preservados mudaram, ex. " + firstPreserved));
+
+        // wg-safe: around every mob of the test region
+        List<Mob> mobs = new ArrayList<>();
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs.getInRegion(rx, ry)) mobs.add(m);
+        }
+        for (Mob m : mobs) {
+            String bad = unsafeAround(level, m.getTileX(), m.getTileY(), region, WorldGenRandomizer.lastPreserved);
+            if (bad != null) fail(failures, "wg-safe", new IllegalStateException(m.getStringID() + " em " + m.getTileX() + "," + m.getTileY() + ": " + bad));
+        }
+
+        // wg-reload: saved, unloaded and loaded again from the save, without being processed again
+        int[] snapshot = regionSnapshot(level, x0, y0, x1, y1, layers);
+        WorldGenRandomizer.lastOriginals.clear();
+        WorldGenRandomizer.debug = true;
+        try {
+            if (!level.regionManager.unloadRegion(rx, ry)) {
+                fail(failures, "wg-reload", new IllegalStateException("regiao nao descarregou"));
+            } else {
+                level.regionManager.ensureTileIsLoaded(tx, ty);
+                if (WorldGenRandomizer.lastOriginals.containsKey(new Point(tx, ty))) {
+                    fail(failures, "wg-reload", new IllegalStateException("regiao foi gerada de novo em vez de carregada"));
+                }
+                int[] again = regionSnapshot(level, x0, y0, x1, y1, layers);
+                int diff = 0;
+                for (int i = 0; i < snapshot.length; i++) if (snapshot[i] != again[i]) diff++;
+                if (diff > 0) fail(failures, "wg-reload", new IllegalStateException(diff + " valores diferentes depois de recarregar"));
+            }
+        } finally {
+            WorldGenRandomizer.debug = false;
+        }
+
+        stats[0] += changedTiles;
+        stats[1] += changedObjects;
+        stats[2] += chestsFull;
+        stats[3] += chestsEmpty;
+        stats[4] += mobs.size();
+        stats[5] = 31 * stats[5] + java.util.Arrays.hashCode(snapshot);
+    }
+
+    /** Null when the block and its 8 neighbors are walkable: no object on any layer and no liquid. */
+    private static String unsafeAround(Level level, int cx, int cy, necesse.level.maps.regionSystem.Region region, Set<Point> preserved) {
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        for (int x = cx - 1; x <= cx + 1; x++) {
+            for (int y = cy - 1; y <= cy + 1; y++) {
+                if (region != null && (x < region.tileXOffset || y < region.tileYOffset
+                        || x >= region.tileXOffset + region.tileWidth || y >= region.tileYOffset + region.tileHeight)) continue;
+                if (preserved != null && preserved.contains(new Point(x, y))) continue;
+                if (level.isLiquidTile(x, y)) return "liquido em " + x + "," + y;
+                for (int layer = 0; layer < layers; layer++) {
+                    GameObject o = level.getObject(layer, x, y);
+                    if (o.getID() != 0 && !(x == cx && y == cy && WorldGenPools.isProtectedObject(o))) {
+                        return o.getStringID() + " em " + x + "," + y;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean touchesLava(Level level, int x, int y) {
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+                if ((i != 0 || j != 0) && level.getTile(x + i, y + j) instanceof necesse.level.gameTile.LavaTile) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int[] regionSnapshot(Level level, int x0, int y0, int x1, int y1, int layers) {
+        int[] out = new int[(x1 - x0) * (y1 - y0) * (1 + layers * 2)];
+        int i = 0;
+        for (int x = x0; x < x1; x++) {
+            for (int y = y0; y < y1; y++) {
+                out[i++] = level.getTileID(x, y);
+                for (int layer = 0; layer < layers; layer++) {
+                    out[i++] = level.getObjectID(layer, x, y);
+                    out[i++] = level.getObjectRotation(layer, x, y);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean hasItems(necesse.inventory.Inventory inventory) {
+        for (int i = 0; i < inventory.getSize(); i++) {
+            if (!inventory.isSlotClear(i)) return true;
+        }
+        return false;
     }
 
     private static Set<Integer> mobIDs(Level level) {
