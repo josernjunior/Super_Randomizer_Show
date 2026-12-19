@@ -57,6 +57,9 @@ public final class WorldGenRandomizer {
     /** Self test only: blocks left exactly as generated (protected, multi-tile, unknown objects, chests with items). */
     public static final Set<Point> lastPreserved = Collections.synchronizedSet(new HashSet<Point>());
 
+    /** Errors in {@link #process} logged with their stack trace; later ones are only counted. */
+    private static final int LOGGED_ERRORS = 3;
+
     private static final AtomicInteger processed = new AtomicInteger();
     private static final AtomicInteger errors = new AtomicInteger();
     private static final Map<String, List<GameObject>> tierPools = new ConcurrentHashMap<>();
@@ -178,7 +181,9 @@ public final class WorldGenRandomizer {
 
     /**
      * Called on exit of LadderDownObjectEntity.clearAndPlaceLadder (a player used a ladder and the game placed the
-     * matching one): clears every object and liquid around it that the generation may have left, except protected objects.
+     * matching one): clears the objects and liquid around it that the generation may have left. Like vanilla, it never
+     * clears protected objects, player-placed objects, objects that block a ladder exit (unbreakable ones included),
+     * multi-tile objects (one missing piece would break the rest) or an object whose entity holds items.
      */
     public static void clearArrival(necesse.engine.network.server.Server server, Level level, int tileX, int tileY) {
         if (server == null || level == null || !WorldGenPools.active() || level.isClient()) return;
@@ -192,7 +197,10 @@ public final class WorldGenRandomizer {
                 level.regionManager.ensureTileIsLoaded(x, y);
                 for (int layer = 0; layer < layers; layer++) {
                     int id = level.objectLayer.getObjectID(layer, x, y);
-                    if (id == 0 || WorldGenPools.isProtectedObject(ObjectRegistry.getObject(id))) continue;
+                    if (id == 0) continue;
+                    GameObject o = ObjectRegistry.getObject(id);
+                    if (WorldGenPools.isProtectedObject(o) || o.isMultiTile() || level.objectLayer.isPlayerPlaced(layer, x, y)
+                            || o.preventsLadderPlacement(level, x, y) != null || (layer == 0 && holdsItems(level, x, y))) continue;
                     level.objectLayer.setObject(layer, x, y, 0);
                     server.network.sendToClientsWithTile(new necesse.engine.network.packet.PacketChangeObject(level, layer, x, y, 0), level, x, y);
                 }
@@ -209,9 +217,14 @@ public final class WorldGenRandomizer {
             apply(level, region);
             processed.incrementAndGet();
         } catch (Throwable t) {
-            errors.incrementAndGet();
-            SRS.warn("mundo: falha ao processar a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier() + ": " + t);
-            t.printStackTrace();
+            // every error is counted; only the first few are logged in full, so a bug can't flood the log
+            int n = errors.incrementAndGet();
+            if (n <= LOGGED_ERRORS) {
+                SRS.warn("mundo: falha ao processar a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier() + ": " + t);
+                t.printStackTrace();
+            } else if (n == LOGGED_ERRORS + 1) {
+                SRS.warn("mundo: mais falhas ao processar regioes; as proximas so sao contadas, sem log");
+            }
         }
     }
 
@@ -254,7 +267,7 @@ public final class WorldGenRandomizer {
                     for (int layer = 0; layer < layers; layer++) orig[1 + layer] = region.objectLayer.getObjectIDByRegion(layer, rx, ry);
                     debugOriginals[i] = orig;
                 }
-                if (!total && (keepsObject(base) || isFullChest(level, base, x, y))) preserved[i] = true;
+                if (!total && (keepsObject(base) || (objects[i] != 0 && holdsItems(level, x, y)))) preserved[i] = true;
                 for (int layer = 0; layer < layers && !preserved[i]; layer++) {
                     int id = region.objectLayer.getObjectIDByRegion(layer, rx, ry);
                     if (id == 0) continue;
@@ -272,6 +285,18 @@ public final class WorldGenRandomizer {
         WorldEntity world = level.getWorldEntity();
         if (world != null && world.spawnTile != null && level.getIdentifier().equals(world.spawnLevelIdentifier)) {
             markSafe(safe, ox, oy, w, h, world.spawnTile.x, world.spawnTile.y);
+        }
+        // a ladder or entrance on the edge of a neighbour region generated before: its ring reaches into this one (only
+        // loaded neighbours are read; loading one here would generate it)
+        for (int x = ox - 1; x <= ox + w; x++) {
+            for (int y = oy - 1; y <= oy + h; y++) {
+                if (x >= ox && x < ox + w && y >= oy && y < oy + h) continue;
+                Region n = level.regionManager.getRegionByTile(x, y, false);
+                if (n == null || n == region) continue;
+                if (WorldGenPools.isEntrance(ObjectRegistry.getObject(n.objectLayer.getObjectIDByRegion(0, x - n.tileXOffset, y - n.tileYOffset)))) {
+                    markSafe(safe, ox, oy, w, h, x, y);
+                }
+            }
         }
         List<Mob> mobs = new ArrayList<>();
         synchronized (level.entityManager.lock) {
@@ -377,9 +402,11 @@ public final class WorldGenRandomizer {
         }
     }
 
-    /** A chest the generation filled: kept with its items outside the total chaos. */
-    private static boolean isFullChest(Level level, GameObject object, int x, int y) {
-        if (!WorldGenPools.isChest(object)) return false;
+    /**
+     * The block's object entity holds items: a chest, sack, backpack, cooling box... the generation filled. Kept with
+     * its items outside the total chaos, and never cleared around a ladder.
+     */
+    private static boolean holdsItems(Level level, int x, int y) {
         ObjectEntity oe = level.entityManager.getObjectEntity(x, y);
         if (oe == null || !oe.implementsOEInventory()) return false;
         Inventory inventory = ((OEInventory) oe).getInventory();

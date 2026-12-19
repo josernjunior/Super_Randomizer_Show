@@ -963,7 +963,8 @@ public final class SelfTest {
 
         // wg-safe: the spawn (processed when the world was created) and its 8 neighbors
         if (level.getIdentifier().equals(level.getWorldEntity().spawnLevelIdentifier)) {
-            String bad = unsafeAround(level, spawn.x, spawn.y, null, null);
+            // grass grows by itself on grass tiles while the world runs (a second srs test); it is walkable
+            String bad = unsafeAround(level, spawn.x, spawn.y, null, null, true);
             if (bad != null) fail(failures, "wg-safe", new IllegalStateException("spawn " + spawn.x + "," + spawn.y + ": " + bad));
         }
 
@@ -975,8 +976,10 @@ public final class SelfTest {
             fail(failures, "wg-chest", new IllegalStateException(stats[2] + " baus sorteados com itens e " + stats[3] + " vazios"));
         }
         testRings(level, spawn, failures);
+        testRingAcrossRegions(level, spawn, failures, log);
         testArrival(server, level, spawn, true, failures);
         testArrival(server, level, spawn, false, failures);
+        testArrivalKeeps(server, level, spawn, failures);
         log.accept("Mundo (" + mode + "): " + WorldGenRandomizer.processedRegions() + " regioes processadas, regiao de teste "
                 + stats[0] + " chaos e " + stats[1] + " objetos trocados (" + offsets.length + " regioes de teste, " + stats[2]
                 + " baus sorteados com itens, " + stats[3] + " vazios, " + stats[4] + " mobs, assinatura " + Integer.toHexString(stats[5]) + ")");
@@ -1044,7 +1047,7 @@ public final class SelfTest {
                     }
                 }
             }
-            String bad = unsafeAround(level, lx, ly, region, WorldGenRandomizer.lastPreserved);
+            String bad = unsafeAround(level, lx, ly, region, WorldGenRandomizer.lastPreserved, false);
             if (bad != null) fail(failures, "wg-anel", new IllegalStateException("anel da escada: " + bad));
         } finally {
             level.setObject(kx, ky, 0);
@@ -1116,12 +1119,171 @@ public final class SelfTest {
         }
     }
 
+    /**
+     * wg-anel (borda): a ladder on the edge of a loaded region, next to a region not generated yet. When that region is
+     * generated, the ladder's ring blocks inside it must be walkable too.
+     */
+    private static void testRingAcrossRegions(Level level, Point spawn, Map<String, Integer> failures, Consumer<String> log) {
+        GameObject ladder = ObjectRegistry.getObject("ladderdown");
+        if (ladder == null || ladder.getID() == 0 || ladder.isMultiTile()) {
+            fail(failures, "wg-anel", new IllegalStateException("sem escada para o teste da borda"));
+            return;
+        }
+        int tx = spawn.x + 5000;
+        int ty = spawn.y + 200;
+        int rx = level.regionManager.getRegionCoordByTile(tx);
+        int ry = level.regionManager.getRegionCoordByTile(ty);
+        if (level.regionManager.isRegionGenerated(rx, ry)) {
+            log.accept("Mundo: regiao do teste da borda " + rx + "x" + ry + " ja gerada (srs test repetido?), pulada");
+            return;
+        }
+        level.regionManager.ensureTileIsLoaded(tx, ty);
+        // the generation may generate a group of regions: walk east to the last generated one
+        int ax = rx;
+        while (ax < rx + 32 && level.regionManager.isRegionGenerated(ax + 1, ry)) ax++;
+        if (level.regionManager.isRegionGenerated(ax + 1, ry)) {
+            fail(failures, "wg-anel", new IllegalStateException("sem regiao vizinha nao gerada para o teste da borda"));
+            return;
+        }
+        necesse.level.maps.regionSystem.Region a = level.regionManager.getRegion(ax, ry, true);
+        int lx = a.tileXOffset + a.tileWidth - 1;
+        int ly = a.tileYOffset + a.tileHeight / 2;
+        level.setObject(lx, ly, ladder.getID());
+        WorldGenRandomizer.lastOriginals.clear();
+        WorldGenRandomizer.lastKept.clear();
+        WorldGenRandomizer.lastPreserved.clear();
+        try {
+            WorldGenRandomizer.debug = true;
+            try {
+                level.regionManager.ensureTileIsLoaded(lx + 1, ly);
+            } finally {
+                WorldGenRandomizer.debug = false;
+            }
+            necesse.level.maps.regionSystem.Region b = level.regionManager.getRegionByTile(lx + 1, ly, false);
+            if (b == null || !WorldGenRandomizer.lastOriginals.containsKey(new Point(lx + 1, ly))) {
+                fail(failures, "wg-anel", new IllegalStateException("regiao vizinha nao foi processada"));
+                return;
+            }
+            for (int y = ly - 1; y <= ly + 1; y++) {
+                if (!WorldGenRandomizer.lastKept.contains(new Point(lx + 1, y))) {
+                    fail(failures, "wg-anel", new IllegalStateException("anel da escada na borda cortado em " + (lx + 1) + "," + y));
+                }
+            }
+            String bad = unsafeAround(level, lx, ly, b, WorldGenRandomizer.lastPreserved, false);
+            if (bad != null) fail(failures, "wg-anel", new IllegalStateException("anel da escada na borda: " + bad));
+        } finally {
+            level.setObject(lx, ly, 0);
+        }
+    }
+
+    /**
+     * wg-arrival (mantidos): what the arrival must not clear, as in vanilla: a player-placed chest with items, a
+     * generated chest with items, and a multi-tile object reaching out of the ring (it stays whole).
+     */
+    private static void testArrivalKeeps(Server server, Level level, Point spawn, Map<String, Integer> failures) {
+        GameObject chest = ObjectRegistry.getObject("storagebox");
+        GameObject up = ObjectRegistry.getObject("ladderup");
+        GameObject multi = ObjectRegistry.getObject("oakdinnertable");
+        if (chest == null || chest.getID() == 0 || up == null || up.getID() == 0 || multi == null || multi.getID() == 0 || !multi.isMultiTile()) {
+            fail(failures, "wg-arrival", new IllegalStateException("sem bau, ladderup ou objeto multi-bloco para o teste"));
+            return;
+        }
+        int tx = spawn.x + 4600;
+        int ty = spawn.y + 200;
+        level.regionManager.ensureTileIsLoaded(tx, ty);
+        necesse.level.maps.regionSystem.Region region = level.regionManager.getRegionByTile(tx, ty, false);
+        int cx = region.tileXOffset + 8, cy = region.tileYOffset + 8;
+        int r = 3;
+        int size = 2 * r + 1;
+        level.regionManager.ensureTilesAreLoaded(cx - r, cy - r, cx + r, cy + r);
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        int[][] oldTiles = new int[size][size];
+        int[][][] oldObjects = new int[size][size][layers];
+        int[][][] oldRotations = new int[size][size][layers];
+        boolean[][][] oldPlaced = new boolean[size][size][layers];
+        for (int i = 0; i < size; i++) {
+            for (int j = 0; j < size; j++) {
+                int x = cx - r + i, y = cy - r + j;
+                oldTiles[i][j] = level.getTileID(x, y);
+                for (int l = 0; l < layers; l++) {
+                    oldObjects[i][j][l] = level.objectLayer.getObjectID(l, x, y);
+                    oldRotations[i][j][l] = level.objectLayer.getObjectRotation(l, x, y);
+                    oldPlaced[i][j][l] = level.objectLayer.isPlayerPlaced(l, x, y);
+                }
+            }
+        }
+        Point playerChest = new Point(cx + 1, cy);
+        Point worldChest = new Point(cx - 1, cy + 1);
+        java.awt.Rectangle ring = new java.awt.Rectangle(cx - 1, cy - 1, 3, 3);
+        java.awt.Rectangle area = new java.awt.Rectangle(cx - r, cy - r, size, size);
+        Point anchor = null;
+        for (int ax = cx - r; ax <= cx + r && anchor == null; ax++) {
+            for (int ay = cy - r; ay <= cy + r && anchor == null; ay++) {
+                java.awt.Rectangle rect = multi.getMultiTile(0).getTileRectangle(ax, ay);
+                if (!rect.intersects(ring) || ring.contains(rect) || !area.contains(rect) || rect.contains(cx, cy)
+                        || rect.contains(playerChest) || rect.contains(worldChest)) continue;
+                anchor = new Point(ax, ay);
+            }
+        }
+        if (anchor == null) {
+            fail(failures, "wg-arrival", new IllegalStateException("sem lugar para " + multi.getStringID() + " atravessando o anel"));
+            return;
+        }
+        try {
+            for (int i = 0; i < size; i++) {
+                for (int j = 0; j < size; j++) {
+                    for (int l = 0; l < layers; l++) level.objectLayer.setObject(l, cx - r + i, cy - r + j, 0);
+                }
+            }
+            chest.placeObject(level, 0, playerChest.x, playerChest.y, 0, true);
+            chest.placeObject(level, 0, worldChest.x, worldChest.y, 0, false);
+            for (Point p : new Point[]{playerChest, worldChest}) {
+                necesse.entity.objectEntity.ObjectEntity oe = level.entityManager.getObjectEntity(p.x, p.y);
+                if (oe == null || !oe.implementsOEInventory()) {
+                    fail(failures, "wg-arrival", new IllegalStateException(chest.getStringID() + " sem inventario"));
+                    return;
+                }
+                ((necesse.entity.objectEntity.interfaces.OEInventory) oe).getInventory().setItem(0, new InventoryItem("coin", 7));
+            }
+            multi.placeObject(level, 0, anchor.x, anchor.y, 0, false);
+            necesse.entity.objectEntity.LadderDownObjectEntity.clearAndPlaceLadder(server, level, cx, cy, up.getID(), true);
+            if (level.getObjectID(cx, cy) != up.getID()) fail(failures, "wg-arrival", new IllegalStateException("escada nao foi colocada"));
+            for (Point p : new Point[]{playerChest, worldChest}) {
+                String which = (p == playerChest ? "colocado pelo jogador" : "gerado") + " em " + p.x + "," + p.y;
+                necesse.entity.objectEntity.ObjectEntity oe = level.entityManager.getObjectEntity(p.x, p.y);
+                if (level.getObjectID(p.x, p.y) != chest.getID()) {
+                    fail(failures, "wg-arrival", new IllegalStateException("bau " + which + " foi limpo"));
+                } else if (oe == null || !oe.implementsOEInventory()
+                        || !hasItems(((necesse.entity.objectEntity.interfaces.OEInventory) oe).getInventory())) {
+                    fail(failures, "wg-arrival", new IllegalStateException("bau " + which + " perdeu os itens"));
+                }
+            }
+            final int fx = anchor.x, fy = anchor.y;
+            boolean whole = level.getObjectID(fx, fy) == multi.getID() && multi.getMultiTile(level, 0, fx, fy).streamIDs(fx, fy)
+                    .allMatch(e -> level.getObjectID(0, e.tileX, e.tileY) == e.value);
+            if (!whole) fail(failures, "wg-arrival", new IllegalStateException(multi.getStringID() + " atravessando o anel ficou pela metade"));
+        } finally {
+            for (int i = 0; i < size; i++) {
+                for (int j = 0; j < size; j++) {
+                    int x = cx - r + i, y = cy - r + j;
+                    level.setTile(x, y, oldTiles[i][j]);
+                    for (int l = 0; l < layers; l++) {
+                        level.objectLayer.setObject(l, x, y, oldObjects[i][j][l]);
+                        level.objectLayer.setObjectRotation(l, x, y, oldRotations[i][j][l]);
+                        level.objectLayer.setIsPlayerPlaced(l, x, y, oldPlaced[i][j][l]);
+                    }
+                }
+            }
+        }
+    }
+
     /** stats: changed tiles, changed objects, drawn chests with items, empty drawn chests, mobs. */
     private static void testWorldGenRegion(Level level, long key, String mode, int tx, int ty, int[] stats, Map<String, Integer> failures, Consumer<String> log) {
         int rx = level.regionManager.getRegionCoordByTile(tx);
         int ry = level.regionManager.getRegionCoordByTile(ty);
-        if (level.regionManager.isRegionLoaded(rx, ry)) {
-            fail(failures, "wg-region", new IllegalStateException("regiao de teste " + rx + "x" + ry + " ja carregada (use um mundo novo)"));
+        if (level.regionManager.isRegionGenerated(rx, ry)) {
+            // a second srs test in the same world: the first one generated the region (it may be unloaded and saved since)
+            log.accept("Mundo: regiao de teste " + rx + "x" + ry + " ja gerada (srs test repetido?), pulada");
             return;
         }
         int before = WorldGenRandomizer.processedRegions();
@@ -1259,8 +1421,9 @@ public final class SelfTest {
         Point spawnAt = level.getWorldEntity().spawnTile;
         if (spawnAt != null && level.getIdentifier().equals(level.getWorldEntity().spawnLevelIdentifier)) addRing(rings, spawnAt.x, spawnAt.y);
         for (Mob m : mobs) addRing(rings, m.getTileX(), m.getTileY());
-        for (int x = x0; x < x1; x++) {
-            for (int y = y0; y < y1; y++) {
+        // ladders and entrances inside the region and on the border of a loaded neighbour (their rings reach in)
+        for (int x = x0 - 1; x <= x1; x++) {
+            for (int y = y0 - 1; y <= y1; y++) {
                 if (WorldGenPools.isEntrance(level.getObject(x, y))) addRing(rings, x, y);
             }
         }
@@ -1293,7 +1456,7 @@ public final class SelfTest {
         }
         if (keptBad > 0) fail(failures, "wg-kept", new IllegalStateException(keptBad + " blocos mantidos mudaram fora dos aneis seguros, ex. " + firstKept));
         for (Mob m : mobs) {
-            String bad = unsafeAround(level, m.getTileX(), m.getTileY(), region, WorldGenRandomizer.lastPreserved);
+            String bad = unsafeAround(level, m.getTileX(), m.getTileY(), region, WorldGenRandomizer.lastPreserved, false);
             if (bad != null) fail(failures, "wg-safe", new IllegalStateException(m.getStringID() + " em " + m.getTileX() + "," + m.getTileY() + ": " + bad));
         }
 
@@ -1326,8 +1489,8 @@ public final class SelfTest {
         stats[5] = 31 * stats[5] + java.util.Arrays.hashCode(snapshot);
     }
 
-    /** Null when the block and its 8 neighbors are walkable: no object on any layer and no liquid. */
-    private static String unsafeAround(Level level, int cx, int cy, necesse.level.maps.regionSystem.Region region, Set<Point> preserved) {
+    /** Null when the block and its 8 neighbors are walkable: no object on any layer (grass allowed if asked) and no liquid. */
+    private static String unsafeAround(Level level, int cx, int cy, necesse.level.maps.regionSystem.Region region, Set<Point> preserved, boolean allowGrass) {
         int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
         for (int x = cx - 1; x <= cx + 1; x++) {
             for (int y = cy - 1; y <= cy + 1; y++) {
@@ -1337,7 +1500,7 @@ public final class SelfTest {
                 if (level.isLiquidTile(x, y)) return "liquido em " + x + "," + y;
                 for (int layer = 0; layer < layers; layer++) {
                     GameObject o = level.getObject(layer, x, y);
-                    if (o.getID() != 0 && !(x == cx && y == cy && WorldGenPools.isProtectedObject(o))) {
+                    if (o.getID() != 0 && !(allowGrass && o.isGrass) && !(x == cx && y == cy && WorldGenPools.isProtectedObject(o))) {
                         return o.getStringID() + " em " + x + "," + y;
                     }
                 }
