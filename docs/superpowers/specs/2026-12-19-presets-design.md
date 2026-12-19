@@ -59,12 +59,12 @@ Tabela (nomes pt / en; "a–b" e o par min–max):
 
 | # | Nome | Dano inim./chefe | Vida inim./chefe | Defesa | Empurrao recebido | Armas do jogador | IA extra | Drops | Precos | Pocao gratis | Almas garantidas |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Tranquilo / Tranquil | 0,4–0,6 | 0,5–0,7 | 0,5–0,7 | 1,3–1,6 | 1,3–2,0 | nao | 1,5–3,0 | 0,4–0,7 | sim | sim |
-| 2 | Leve / Light | 0,5–0,7 | 0,6–0,8 | 0,6–0,8 | 1,2–1,4 | 1,2–1,8 | nao | 1,2–2,8 | 0,5–0,8 | sim | sim |
-| 3 | Brando / Mild | 0,6–0,8 | 0,7–0,9 | 0,7–0,9 | 1,0–1,3 | 1,0–1,8 | nao | 0,8–2,5 | 0,6–1,0 | sim | sim |
-| 4 | Equilibrado / Balanced | 0,8–1,0 | 0,8–1,2 | 0,8–1,2 | 0,8–1,2 | 0,8–1,6 | so inimigos sem chefes (`noboss`) | 0,6–2,0 | 0,8–1,2 | sim | sim |
-| 5 | Firme / Firm | 0,9–1,2 | 0,9–1,3 | 0,9–1,3 | 0,8–1,1 | 0,8–1,4 | `noboss` | 0,5–1,8 | 0,9–1,4 | sim | sim |
-| 6 | Árduo / Arduous | 1,0–1,4 | 1,0–1,5 | 1,0–1,5 | 0,7–1,0 | 0,7–1,3 | inimigos e chefes (`enemies`) | 0,4–1,6 | 1,0–1,6 | sim | sim |
+| 1 | Tranquilo / Tranquil | 0,3–0,4 | 0,5–0,7 | 0,5–0,7 | 1,3–1,6 | 1,3–2,0 | nao | 1,5–3,0 | 0,4–0,7 | sim | sim |
+| 2 | Leve / Light | 0,4–0,5 | 0,6–0,8 | 0,6–0,8 | 1,2–1,4 | 1,2–1,8 | nao | 1,2–2,8 | 0,5–0,8 | sim | sim |
+| 3 | Brando / Mild | 0,5–0,6 | 0,7–0,9 | 0,7–0,9 | 1,0–1,3 | 1,0–1,8 | nao | 0,8–2,5 | 0,6–1,0 | sim | sim |
+| 4 | Equilibrado / Balanced | 0,6–0,8 | 0,8–1,2 | 0,8–1,2 | 0,8–1,2 | 0,8–1,8 | nao | 0,4–2,5 | desligados (0,5–1,5) | sim | sim |
+| 5 | Firme / Firm | 0,8–1,0 | 0,9–1,3 | 0,9–1,3 | 0,8–1,1 | 0,8–1,4 | `noboss` | 0,4–2,0 | 0,9–1,4 | sim | sim |
+| 6 | Árduo / Arduous | 1,0–1,3 | 1,0–1,5 | 1,0–1,5 | 0,7–1,0 | 0,7–1,3 | inimigos e chefes (`enemies`) | 0,4–1,6 | 1,0–1,6 | sim | sim |
 | 7 | Severo / Severe | 1,2–1,6 | 1,2–1,8 | 1,1–1,7 | 0,6–0,9 | 0,7–1,2 | `enemies` | 0,4–1,4 | 1,2–1,8 | sim | sim |
 | 8 | Implacável / Relentless | 1,4–1,9 | 1,4–2,1 | 1,3–2,0 | 0,5–0,8 | 0,6–1,1 | `enemies` | 0,3–1,2 | 1,4–2,2 | nao | nao |
 | 9 | Hiper / Hyper | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | nao | nao |
@@ -93,7 +93,7 @@ conjunto de desafio no nivel 4 (Equilibrado). Do mais calmo ao mais caotico:
 | # | Nome | O que liga (alem do padrao) |
 |---|---|---|
 | 1 | Ordem / Order | Quase nada trocado: so aparecimento de mobs (sem chefes), drops por grupo, sem visuais, sons, traducoes, receitas, projeteis, recompensas, pesca e mundo. |
-| 2 | Variação / Variation | O padrao do mod (o que "Restaurar padrão" carrega), com o desafio Equilibrado. |
+| 2 | Variação / Variation | O padrao do mod (o que "Restaurar padrão" carrega), com o desafio Equilibrado; os dois botoes (Variação e Equilibrado) ficam verdes por padrao. |
 | 3 | Desordem / Disorder | Receitas 50% na mesma estacao, lojas por NPC, visuais em todos os grupos, sons com rotacao, mundo `respectful`, IA extra `noboss`, traducoes `entries`. |
 | 4 | Turbulência / Turbulence | Drops `all`, receitas 100%, visuais modo `any` com rotacao e Troca Bugada, traducoes `words`, projeteis com velocidade, mundo `category` com Dungeon, recompensas e pesca `all`, troca de biomas nao. |
 | 5 | Caos Absoluto / Absolute Chaos | Tudo no maximo: drops `all` com todos os grupos, receitas 100% em qualquer estacao, lojas por NPC com precos, visuais `anyresize` em todas as pastas e grupos com Troca Bugada e rotacao, traducoes `wordsall`, todos os sons com rotacao, projeteis com velocidade, IA extra `withnpcs` com as 25, equipamentos (efeitos `all`, bonus `swap`), recompensas e pesca `all`, mundo `allbiomes` (Troca de Todos os Biomas). |
@@ -136,3 +136,13 @@ Como representar as pre-definicoes no codigo (uma classe de dados com as tabelas
 listadas em cada caos, o texto dos resumos dos botoes, onde a tela guarda "qual pre-definicao bate", e o layout fino
 (alturas, espacamentos). A tela so pode ser vista no cliente real; a logica (aplicar, salvar, carregar, nome
 automatico) deve ser testavel sem interface.
+
+## Decisao: o padrao do mod e "Variação + Equilibrado"
+
+O padrao do mod (`new SRSSettings()`) passa a ser exatamente Variação + Equilibrado, entao os dois botoes aparecem em
+verde numa instalacao nova e depois de "Restaurar padrão". "Equilibrado" (d4) e igual aos valores padrao dos campos de
+desafio (dano 0,6–0,8, vida/defesa/empurrao 0,8–1,2, armas 0,8–1,8, drops 0,4–2,5, IA extra e precos desligados com
+precos 0,5–1,5, pocao gratis ligada) e a escada foi reajustada: dano d1 0,3–0,4, d2 0,4–0,5, d3 0,5–0,6, d5 0,8–1,0,
+d6 1,0–1,3; drops d5 0,4–2,0. A IA extra `noboss` passa a comecar em "Firme". Unico padrao que muda: `dragonSoulsDrops`
+vira `true` (Almas garantidas ligadas de "Tranquilo" a "Severo", desligadas de "Implacável" a "Supremo"). cfgs
+antigos mantem o proprio valor.
