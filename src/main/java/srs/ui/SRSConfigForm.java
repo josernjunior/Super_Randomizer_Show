@@ -464,8 +464,8 @@ public class SRSConfigForm extends Form {
         section(t("15 - Traduções", "15 - Translations"));
         check(0, t("Embaralhar os textos do jogo", "Shuffle the game's texts"), s -> s.translations, (s, v) -> s.translations = v, null);
         Map<String, String> translationModes = new LinkedHashMap<>();
-        translationModes.put("entries", t("Trocar textos inteiros (nomes continuam legíveis)", "Swap whole texts (names stay readable)"));
-        translationModes.put("words", t("Trocar palavras de lugar (caótico)", "Swap words around (chaotic)"));
+        translationModes.put("entries", t("Trocar textos inteiros", "Swap whole texts"));
+        translationModes.put("words", t("Trocar palavras de lugar", "Swap words around"));
         translationModes.put("entriesall", t("Usar frases de todas as traduções", "Use phrases from every language"));
         translationModes.put("words2", t("Usar palavras de duas traduções", "Use words from two languages"));
         translationModes.put("words3", t("Usar palavras de três traduções", "Use words from three languages"));
@@ -477,8 +477,8 @@ public class SRSConfigForm extends Form {
         label(1, t("Categorias:", "Categories:"));
         listChecks(2, Lang.pairs(SOUND_CATEGORIES), s -> s.soundCategories, (s, v) -> s.soundCategories = v, () -> edit.sounds);
         flow.next(4);
-        check(0, t("Rotação: a seed gera 3 opções de troca de som, que se alternam a cada 6 minutos de jogo (a música muda na hora da troca)",
-                "Rotation: the seed makes 3 sound swap options, which take turns every 6 minutes of play (the music changes when they switch)"),
+        check(0, t("Rotação: a seed gera 3 opções de troca de som, que se alternam a cada 6 minutos de jogo",
+                "Rotation: the seed makes 3 sound swap options, which take turns every 6 minutes of play"),
                 performanceNote, s -> s.soundRotation, (s, v) -> s.soundRotation = v, () -> edit.sounds);
 
         section(t("17 - Recompensas", "17 - Rewards"));
@@ -500,7 +500,7 @@ public class SRSConfigForm extends Form {
         slider(1, maxMultiplierText, 0.1F, 5.0F, 0.1F, MULTIPLIER, s -> s.fishingRodPowerMax, (s, v) -> s.fishingRodPowerMax = v);
         check(0, t("Randomizar a pescaria", "Randomize catches"), s -> s.fishingCatches, (s, v) -> s.fishingCatches = v, null);
         Map<String, String> fishingModes = new LinkedHashMap<>();
-        fishingModes.put("fish", t("Peixes (cada peixe vira outro peixe)", "Fish (each fish becomes another fish)"));
+        fishingModes.put("fish", t("Peixes", "Fish"));
         fishingModes.put("all", t("Todos os itens do jogo", "Every item in the game"));
         dropdown(1, modeText, fishingModes, s -> s.fishingCatchesMode, (s, v) -> s.fishingCatchesMode = v, () -> edit.fishingCatches);
 
@@ -509,12 +509,12 @@ public class SRSConfigForm extends Form {
         check(1, t("Também Dungeon e Templo", "Also Dungeon and Temple"), s -> s.worldGenDungeons, (s, v) -> s.worldGenDungeons = v, () -> edit.worldGen && !biomeModeEdit());
         check(1, t("Também Incursões", "Also Incursions"), s -> s.worldGenIncursions, (s, v) -> s.worldGenIncursions = v, () -> edit.worldGen && !biomeModeEdit());
         Map<String, String> worldGenModes = new LinkedHashMap<>();
-        worldGenModes.put("total", t("Caos Total (apaga cavernas, baús e vilas; escadas e entradas ficam)", "Total Chaos (wipes caves, chests and villages; ladders and entrances stay)"));
-        worldGenModes.put("respectful", t("Caos Respeitoso (mantém o desenho do mundo)", "Respectful Chaos (keeps the world's layout)"));
-        worldGenModes.put("category", t("Caos Categoria (cada bloco vira outro do mesmo tipo)", "Category Chaos (each block becomes another of its kind)"));
+        worldGenModes.put("total", t("Caos Total", "Total Chaos"));
+        worldGenModes.put("respectful", t("Caos Respeitoso", "Respectful Chaos"));
+        worldGenModes.put("category", t("Caos Categoria", "Category Chaos"));
         worldGenModes.put("walls", t("Só Paredes", "Walls Only"));
-        worldGenModes.put("biomes", t("Troca de Biomas Superficiais (cada bioma da superfície vira outro)", "Surface Biome Swap (each surface biome becomes another)"));
-        worldGenModes.put("allbiomes", t("Troca de Todos os Biomas (terreno da superfície; clima e salas de baú das cavernas de qualquer bioma)", "All Biome Swap (surface terrain; weather and cave chest rooms from any biome)"));
+        worldGenModes.put("biomes", t("Troca de Biomas Superficiais", "Surface Biome Swap"));
+        worldGenModes.put("allbiomes", t("Troca de Todos os Biomas", "All Biome Swap"));
         dropdown(1, modeText, worldGenModes, s -> s.worldGenMode, (s, v) -> s.worldGenMode = v, () -> edit.worldGen);
         slider(1, t("Densidade de objetos (só no Caos Total)", "Object density (Total Chaos only)"), 0.0F, 0.9F, 0.05F, PERCENT,
                 s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v, () -> edit.worldGen && "total".equals(edit.worldGenMode));
