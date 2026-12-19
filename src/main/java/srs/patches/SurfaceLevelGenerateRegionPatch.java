@@ -4,18 +4,28 @@ import necesse.engine.modLoader.annotations.ModMethodPatch;
 import necesse.level.maps.SurfaceLevel;
 import necesse.level.maps.regionSystem.Region;
 import net.bytebuddy.asm.Advice;
+import srs.random.BiomeSwap;
 import srs.random.WorldGenRandomizer;
 
 /**
- * Feature 19: rewrites a new SurfaceLevel region right after the game generated it, presets included. No onThrowable:
- * a region whose generation threw is filled with water by the game and left alone.
+ * Feature 19. Biome modes: turns the biome swap on for this thread while a new SurfaceLevel region is generated, and
+ * off again on exit, also when the generation threw (so it never leaks into the world planning); on a normal exit
+ * in allbiomes the region's biome layer gets the identities. Block modes: rewrites the region right after the game
+ * generated it, presets included, only when the generation did not throw (a region whose generation threw is
+ * filled with water by the game and left alone).
  */
 @ModMethodPatch(target = SurfaceLevel.class, name = "generateRegion", arguments = {Region.class})
 public class SurfaceLevelGenerateRegionPatch {
 
-    @Advice.OnMethodExit
-    static void onExit(@Advice.This SurfaceLevel level, @Advice.Argument(0) Region region) {
-        WorldGenRandomizer.process(level, region);
+    @Advice.OnMethodEnter
+    static void onEnter(@Advice.This SurfaceLevel level) {
+        BiomeSwap.enterGeneration(level);
+    }
+
+    @Advice.OnMethodExit(onThrowable = Throwable.class)
+    static void onExit(@Advice.This SurfaceLevel level, @Advice.Argument(0) Region region, @Advice.Thrown Throwable thrown) {
+        BiomeSwap.exitGeneration(level, region, thrown == null);
+        if (thrown == null) WorldGenRandomizer.process(level, region);
     }
 
 }

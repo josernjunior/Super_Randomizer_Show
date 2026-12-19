@@ -10,6 +10,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import necesse.engine.registries.BiomeRegistry;
+import necesse.level.maps.CaveLevel;
+import necesse.level.maps.DeepCaveLevel;
+import necesse.level.maps.Level;
+import necesse.level.maps.SurfaceLevel;
+import necesse.level.maps.regionSystem.Region;
 import srs.core.SRS;
 import srs.core.SeedRandom;
 
@@ -25,8 +30,13 @@ public final class BiomeSwap {
 
     public static final List<String> ALL_CANDIDATES;
 
-    /** Identities that are never drawn (decided by a later task). */
-    public static final Set<String> EXCLUDED_IDENTITIES = Collections.unmodifiableSet(new TreeSet<String>());
+    /**
+     * Identities that are never drawn, found by the self test (wgb-identities) on 1.4.1:
+     * ascendedvoid: getMobSpawnTable and getCritterSpawnTable return null (ServerClient.getMobSpawnTable includes the
+     * table, so spawning there throws), its spawn rate is 0 and its music list is empty.
+     */
+    public static final Set<String> EXCLUDED_IDENTITIES = Collections.unmodifiableSet(new TreeSet<String>(Arrays.asList(
+            "ascendedvoid")));
 
     static {
         List<String> l = new ArrayList<>(SURFACE);
@@ -149,6 +159,75 @@ public final class BiomeSwap {
         if (terrainBiomeID < 0 || terrainBiomeID >= originByTerrainId.length) return terrainBiomeID;
         int origin = originByTerrainId[terrainBiomeID];
         return origin < 0 ? terrainBiomeID : identityById[origin];
+    }
+
+    /**
+     * Depth of the SurfaceLevel/CaveLevel/DeepCaveLevel.generateRegion calls running on this thread. Per thread and
+     * not per level or generator stack: the stack is created lazily inside the generation, and presets may load a
+     * neighbour region (a nested generation) on the same thread.
+     */
+    private static final ThreadLocal<int[]> DEPTH = new ThreadLocal<int[]>() {
+        @Override
+        protected int[] initialValue() {
+            return new int[1];
+        }
+    };
+
+    /** Generations that turned the swap on in this session (for the self test). */
+    private static final java.util.concurrent.atomic.AtomicInteger ENTERED = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Same rule on enter and exit (the settings are frozen), so the exit undoes exactly what the enter did. */
+    private static boolean swaps(Level level) {
+        if (level == null || terrainById.length == 0 || !WorldGenPools.biomeMode() || level.isClient()) return false;
+        Class<?> c = level.getClass();
+        return c == SurfaceLevel.class || c == CaveLevel.class || c == DeepCaveLevel.class;
+    }
+
+    /** Enter of generateRegion: turns the swap on for this thread. */
+    public static void enterGeneration(Level level) {
+        if (!swaps(level)) return;
+        DEPTH.get()[0]++;
+        ENTERED.incrementAndGet();
+    }
+
+    /**
+     * Exit of generateRegion, also when it threw: turns the swap off. When the region was generated (ok) in
+     * allbiomes, every block holding a swapped terrain gets the identity of the biome it came from.
+     */
+    public static void exitGeneration(Level level, Region region, boolean ok) {
+        if (!swaps(level)) return;
+        int[] depth = DEPTH.get();
+        if (depth[0] > 0) depth[0]--;
+        if (!ok || region == null || !WorldGenPools.ALL_BIOMES.equals(SRS.settings().worldGenMode)) return;
+        try {
+            for (int x = 0; x < region.tileWidth; x++) {
+                for (int y = 0; y < region.tileHeight; y++) {
+                    int terrain = region.biomeLayer.getBiomeIDByRegion(x, y);
+                    int identity = identityForTerrain(terrain);
+                    if (identity >= 0 && identity != terrain) region.biomeLayer.setBiomeByRegion(x, y, identity);
+                }
+            }
+        } catch (Throwable t) {
+            SRS.warn("mundo: falha ao gravar a identidade dos biomas na regiao " + region.regionX + "x" + region.regionY + " de "
+                    + level.getIdentifier() + ": " + t);
+        }
+    }
+
+    /** Exit of BiomeGeneratorStack.getExpensiveBiomeID/getSpreadBiomeID: the swapped terrain while a generation runs. */
+    public static int swapGenerated(int biomeID) {
+        if (terrainById.length == 0 || DEPTH.get()[0] <= 0) return biomeID;
+        int t = terrain(biomeID);
+        return t < 0 ? biomeID : t;
+    }
+
+    /** Swap depth on this thread (self test). */
+    public static int generating() {
+        return DEPTH.get()[0];
+    }
+
+    /** Generations that turned the swap on in this session (self test). */
+    public static int entered() {
+        return ENTERED.get();
     }
 
 }
