@@ -679,6 +679,14 @@ public final class SelfTest {
             } finally {
                 WorldGenRandomizer.debug = false;
             }
+            // 19 - mundo: dungeon e templo
+            try {
+                testWorldGenDungeons(server, failures, log);
+            } catch (Throwable t) {
+                fail(failures, "wgd", t);
+            } finally {
+                WorldGenRandomizer.debug = false;
+            }
         }
 
         String[][] bosses = MobChoices.bosses(SRS.settings().bossPool);
@@ -1487,6 +1495,313 @@ public final class SelfTest {
         stats[3] += chestsEmpty;
         stats[4] += mobs.size();
         stats[5] = 31 * stats[5] + java.util.Arrays.hashCode(snapshot);
+    }
+
+    /** Test runs of {@link #testWorldGenDungeons} in this session: each run uses level identifiers of its own. */
+    private static int wgdRuns;
+
+    /**
+     * 19, stage 2: generates a Dungeon and a Temple in memory (identifiers of the test, never added to the world nor
+     * saved: a level the server doesn't hold has no server, so it neither reads nor writes region files), with the
+     * debug record on, and checks them; then the boss arenas, which must be left alone.
+     */
+    private static void testWorldGenDungeons(Server server, Map<String, Integer> failures, Consumer<String> log) {
+        necesse.engine.world.WorldEntity world = server.world.worldEntity;
+        String mode = SRS.settings().worldGenMode == null ? "respectful" : SRS.settings().worldGenMode.toLowerCase(java.util.Locale.ROOT);
+        int run = ++wgdRuns;
+        if (!SRS.settings().worldGenDungeons) {
+            // wgd-off: nothing runs with the option off
+            int before = WorldGenRandomizer.processedLevels();
+            Level off = new necesse.level.maps.biomes.dungeon.DungeonLevel(new necesse.engine.util.LevelIdentifier("srstest-dungeonoff" + run), world);
+            off.dispose();
+            if (WorldGenRandomizer.processedLevels() != before) {
+                fail(failures, "wgd-off", new IllegalStateException("dungeon processada com worldGenDungeons desligado"));
+            }
+            log.accept("Dungeon/Templo: opcao desligada, dungeon de teste nao processada (" + WorldGenRandomizer.processedLevels() + " niveis processados)");
+            return;
+        }
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        int[] dungeonStats = new int[3];
+        int[] templeStats = new int[3];
+        List<String> notes = new ArrayList<>();
+        for (int which = 0; which < 2; which++) {
+            boolean temple = which == 1;
+            String name = temple ? "templo" : "dungeon";
+            necesse.engine.util.LevelIdentifier id = new necesse.engine.util.LevelIdentifier("srstest-" + name + run);
+            Level level = generateTestLevel(temple, id, world, failures);
+            if (level == null) continue;
+            try {
+                checkTestLevel(level, temple, mode, temple ? templeStats : dungeonStats, notes, failures);
+                // wgd-deterministic: the same identifier gives the same level
+                int[] first = regionSnapshot(level, 0, 0, level.tileWidth, level.tileHeight, layers);
+                Level again = temple ? necesse.level.maps.biomes.temple.TempleLevel.generateNew(id, world)
+                        : new necesse.level.maps.biomes.dungeon.DungeonLevel(id, world);
+                try {
+                    int[] second = regionSnapshot(again, 0, 0, again.tileWidth, again.tileHeight, layers);
+                    int diff = 0;
+                    for (int i = 0; i < Math.min(first.length, second.length); i++) if (first[i] != second[i]) diff++;
+                    if (first.length != second.length || diff > 0) {
+                        fail(failures, "wgd-deterministic", new IllegalStateException(name + ": " + diff + " valores diferentes ("
+                                + first.length + " e " + second.length + ")"));
+                    }
+                } finally {
+                    again.dispose();
+                }
+                (temple ? templeStats : dungeonStats)[2] = java.util.Arrays.hashCode(first);
+            } finally {
+                level.dispose();
+            }
+        }
+
+        // wgd-arena: the boss arenas are never processed
+        int before = WorldGenRandomizer.processedLevels();
+        Level dungeonArena = new necesse.level.maps.biomes.dungeon.DungeonArenaLevel(new necesse.engine.util.LevelIdentifier("srstest-dungeon" + run + "-arena"), world);
+        dungeonArena.dispose();
+        Level templeArena = new necesse.level.maps.biomes.temple.TempleArenaLevel(new necesse.engine.util.LevelIdentifier("srstest-templo" + run + "-arena"), world);
+        templeArena.dispose();
+        if (WorldGenRandomizer.processedLevels() != before) {
+            fail(failures, "wgd-arena", new IllegalStateException((WorldGenRandomizer.processedLevels() - before) + " arenas processadas"));
+        }
+
+        log.accept("Dungeon/Templo: " + String.join("; ", notes));
+        log.accept("Dungeon/Templo (" + mode + "): " + dungeonStats[0] + " chaos e " + dungeonStats[1] + " objetos trocados na dungeon, "
+                + templeStats[0] + " e " + templeStats[1] + " no templo, assinatura " + Integer.toHexString(31 * dungeonStats[2] + templeStats[2]));
+    }
+
+    /** wgd-processed: a Dungeon or Temple generated with the debug record on; processed once, without errors. */
+    private static Level generateTestLevel(boolean temple, necesse.engine.util.LevelIdentifier id, necesse.engine.world.WorldEntity world, Map<String, Integer> failures) {
+        int before = WorldGenRandomizer.processedLevels();
+        int errorsBefore = WorldGenRandomizer.errors();
+        WorldGenRandomizer.lastOriginals.clear();
+        WorldGenRandomizer.lastKept.clear();
+        WorldGenRandomizer.lastPreserved.clear();
+        WorldGenRandomizer.lastInvalidated.clear();
+        WorldGenRandomizer.debug = true;
+        Level level;
+        try {
+            level = temple ? necesse.level.maps.biomes.temple.TempleLevel.generateNew(id, world) : new necesse.level.maps.biomes.dungeon.DungeonLevel(id, world);
+        } finally {
+            WorldGenRandomizer.debug = false;
+        }
+        String name = temple ? "templo" : "dungeon";
+        if (WorldGenRandomizer.errors() > errorsBefore) {
+            fail(failures, "wgd-processed", new IllegalStateException(name + ": " + (WorldGenRandomizer.errors() - errorsBefore) + " excecoes ao processar"));
+        }
+        if (WorldGenRandomizer.processedLevels() != before + 1) {
+            fail(failures, "wgd-processed", new IllegalStateException(name + ": processedLevels foi de " + before + " para " + WorldGenRandomizer.processedLevels()));
+            level.dispose();
+            return null;
+        }
+        return level;
+    }
+
+    /** wgd-match, wgd-ring, wgd-path and wgd-shrine on a level just generated. stats: changed tiles, changed objects. */
+    private static void checkTestLevel(Level level, boolean temple, String mode, int[] stats, List<String> notes, Map<String, Integer> failures) {
+        String name = temple ? "templo" : "dungeon";
+        long key = WorldGenRandomizer.levelKey(level);
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        int rockTile = necesse.engine.registries.TileRegistry.getTileID("rocktile");
+        int exitID = ObjectRegistry.getObjectID(temple ? "templeexit" : "dungeonexit");
+        int entranceID = ObjectRegistry.getObjectID(temple ? "templeentrance" : "dungeonentrance");
+        Set<Integer> epic = new HashSet<>();
+        for (String id : necesse.inventory.lootTable.presets.PaintingSelectionTable.epicPaintings.keySet()) epic.add(ObjectRegistry.getObjectID(id));
+
+        int mismatch = 0, invalid = 0;
+        String firstMismatch = null;
+        String firstInvalid = null;
+        Point exit = null;
+        Point painting = null;
+        List<Point> entrances = new ArrayList<>();
+        Set<Point> targets = new HashSet<>();
+        for (int x = 0; x < level.tileWidth; x++) {
+            for (int y = 0; y < level.tileHeight; y++) {
+                Point p = new Point(x, y);
+                int[] orig = WorldGenRandomizer.lastOriginals.get(p);
+                if (orig == null) {
+                    mismatch++;
+                    if (firstMismatch == null) firstMismatch = x + "," + y + " sem original gravado";
+                    continue;
+                }
+                int curTile = level.getTileID(x, y);
+                int curObj = level.getObjectID(x, y);
+                GameObject origObj = ObjectRegistry.getObject(orig[1]);
+                GameObject cur = ObjectRegistry.getObject(curObj);
+                if (curTile != orig[0]) stats[0]++;
+                if (curObj != orig[1]) stats[1]++;
+                if (curObj == exitID && exit == null) exit = p;
+                if (curObj == entranceID) targets.add(p);
+                if (WorldGenPools.isEntrance(cur)) entrances.add(p);
+                for (int layer = 0; layer < layers && layer + 1 < orig.length; layer++) {
+                    if (painting == null && epic.contains(orig[1 + layer])) painting = p;
+                }
+                if (curObj != 0 && curObj != orig[1] && !cur.isValid(level, 0, x, y)) {
+                    invalid++;
+                    if (firstInvalid == null) firstInvalid = cur.getStringID() + " em " + x + "," + y;
+                }
+                if (WorldGenRandomizer.lastKept.contains(p)) continue;
+                // wgd-match: the same decisions and tolerances as wg-match
+                int expectedTile = WorldGenRandomizer.decideTile(key, x, y, necesse.engine.registries.TileRegistry.getTile(orig[0]), origObj);
+                int expectedObj = WorldGenRandomizer.decideObject(key, x, y, origObj);
+                boolean quenched = curTile == rockTile && touchesLava(level, x, y)
+                        && (necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.WaterTile
+                        || necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.SpiritWaterTile);
+                // an object that needs its neighbours (trees, windows) may have fallen while a neighbour that fell after
+                // it was still there, and be valid again by now: the validity pass records what it turned into air
+                GameObject expected = ObjectRegistry.getObject(expectedObj);
+                boolean objOk = curObj == expectedObj || (curObj == 0 && (quenched || !expected.isValid(level, 0, x, y)
+                        || WorldGenRandomizer.lastInvalidated.contains(p)));
+                if ((curTile != expectedTile && !quenched) || !objOk) {
+                    mismatch++;
+                    if (firstMismatch == null) {
+                        firstMismatch = x + "," + y + ": chao " + curTile + " esperado " + expectedTile + ", objeto " + cur.getStringID()
+                                + " esperado " + expected.getStringID();
+                    }
+                }
+            }
+        }
+        if (mismatch > 0) fail(failures, "wgd-match", new IllegalStateException(name + ": " + mismatch + " blocos diferentes, ex. " + firstMismatch));
+        // wgd-invalid: no drawn object left where it can't stand (the level pass checks them again at the end)
+        if (invalid > 0) fail(failures, "wgd-invalid", new IllegalStateException(name + ": " + invalid + " objetos invalidos no seu bloco, ex. " + firstInvalid));
+
+        // wgd-ring: every entrance/exit and every mob of the level stands in a walkable 3x3
+        if (exit == null) fail(failures, "wgd-ring", new IllegalStateException(name + ": sem " + ObjectRegistry.getObject(exitID).getStringID()));
+        List<Mob> mobs = new ArrayList<>();
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs) if (!m.removed()) mobs.add(m);
+        }
+        for (Point e : entrances) {
+            String bad = unsafeAround(level, e.x, e.y, null, WorldGenRandomizer.lastPreserved, false);
+            if (bad != null) fail(failures, "wgd-ring", new IllegalStateException(name + ": " + level.getObject(e.x, e.y).getStringID() + " em " + e.x + "," + e.y + ": " + bad));
+        }
+        for (Mob m : mobs) {
+            String bad = unsafeAround(level, m.getTileX(), m.getTileY(), null, WorldGenRandomizer.lastPreserved, false);
+            if (bad != null) fail(failures, "wgd-ring", new IllegalStateException(name + ": " + m.getStringID() + " em " + m.getTileX() + "," + m.getTileY() + ": " + bad));
+        }
+
+        // wgd-path: the modes that keep the layout keep a walkable path from the exit to the arena entrance (the
+        // vanilla Dungeon's own path crosses pressure plates, so air alone is only logged)
+        String path = "caminho nao conferido (" + mode + ")";
+        if (!"total".equals(mode) && exit != null) {
+            if (targets.isEmpty()) {
+                fail(failures, "wgd-path", new IllegalStateException(name + ": sem " + ObjectRegistry.getObject(entranceID).getStringID()));
+            } else {
+                final Level l = level;
+                boolean origAir = freePath(level, exit, targets, (x, y) -> originalObject(x, y).getID() == 0);
+                boolean origWalk = freePath(level, exit, targets, (x, y) -> walkable(originalObject(x, y)));
+                boolean air = freePath(level, exit, targets, (x, y) -> l.getObjectID(x, y) == 0);
+                boolean walk = freePath(level, exit, targets, (x, y) -> walkable(l.getObject(x, y)));
+                path = "caminho da saida ate a entrada da arena: original so por ar " + yes(origAir) + ", andando " + yes(origWalk)
+                        + (origAir || !origWalk ? "" : " (objetos andaveis na borda do ar: " + walkableBorder(level, exit) + ")")
+                        + "; agora so por ar " + yes(air) + ", andando " + yes(walk);
+                if (!walk) fail(failures, "wgd-path", new IllegalStateException(name + ": sem caminho andando de " + exit.x + "," + exit.y + " ate " + targets));
+            }
+        }
+
+        // wgd-shrine: the Temple's shrine (5x6 around its epic painting) is exactly as generated
+        String shrine = "";
+        if (temple) {
+            if (painting == null) {
+                shrine = ", santuario nao encontrado (pulado)";
+            } else {
+                int bad = 0;
+                String firstBad = null;
+                for (int x = painting.x - 2; x <= painting.x + 2; x++) {
+                    for (int y = painting.y - 2; y <= painting.y + 3; y++) {
+                        int[] orig = WorldGenRandomizer.lastOriginals.get(new Point(x, y));
+                        boolean same = orig != null && level.getTileID(x, y) == orig[0];
+                        for (int layer = 0; same && layer < layers && layer + 1 < orig.length; layer++) {
+                            same = level.getObjectID(layer, x, y) == orig[1 + layer];
+                        }
+                        if (!same) {
+                            bad++;
+                            if (firstBad == null) firstBad = x + "," + y;
+                        }
+                    }
+                }
+                if (bad > 0) fail(failures, "wgd-shrine", new IllegalStateException(bad + " de 30 blocos do santuario mudaram, ex. " + firstBad));
+                // the preset's door is 3 blocks below the painting: the rectangle is where the preset was applied
+                int[] door = WorldGenRandomizer.lastOriginals.get(new Point(painting.x, painting.y + 3));
+                if (door == null || door[1] != ObjectRegistry.getObjectID("sandstonedoor")) {
+                    fail(failures, "wgd-shrine", new IllegalStateException("sem a porta do santuario em " + painting.x + "," + (painting.y + 3)));
+                }
+                shrine = ", santuario em " + (painting.x - 2) + "," + (painting.y - 2) + " (" + ObjectRegistry.getObject(level.getObjectID(painting.x, painting.y)).getStringID()
+                        + " na camada " + paintingLayer(level, painting, epic) + ")";
+            }
+        }
+        notes.add(name + " " + level.tileWidth + "x" + level.tileHeight + ": " + entrances.size() + " entradas/saidas, " + mobs.size() + " mobs, "
+                + invalid + " objetos invalidos no seu bloco, " + path + shrine);
+    }
+
+    private static int paintingLayer(Level level, Point p, Set<Integer> epic) {
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        for (int layer = 0; layer < layers; layer++) if (epic.contains(level.getObjectID(layer, p.x, p.y))) return layer;
+        return -1;
+    }
+
+    /**
+     * BFS over 4-neighbour blocks that pass, from the exit; true when a reached block touches a target (the arena
+     * entrance itself is an object).
+     */
+    private static boolean freePath(Level level, Point exit, Set<Point> targets, java.util.function.BiPredicate<Integer, Integer> passes) {
+        int w = level.tileWidth;
+        int h = level.tileHeight;
+        boolean[] seen = new boolean[w * h];
+        java.util.ArrayDeque<Point> queue = new java.util.ArrayDeque<>();
+        queue.add(exit);
+        seen[exit.x * h + exit.y] = true;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            Point p = queue.poll();
+            for (int[] d : dirs) {
+                int x = p.x + d[0];
+                int y = p.y + d[1];
+                if (x < 0 || y < 0 || x >= w || y >= h || seen[x * h + y]) continue;
+                if (targets.contains(new Point(x, y))) return true;
+                seen[x * h + y] = true;
+                if (passes.test(x, y)) queue.add(new Point(x, y));
+            }
+        }
+        return false;
+    }
+
+    /** The original walkable objects (not air) touching the original air reached from the exit: what the air-only path stops at. */
+    private static Set<String> walkableBorder(Level level, Point exit) {
+        int w = level.tileWidth;
+        int h = level.tileHeight;
+        boolean[] seen = new boolean[w * h];
+        Set<String> out = new TreeSet<>();
+        java.util.ArrayDeque<Point> queue = new java.util.ArrayDeque<>();
+        queue.add(exit);
+        seen[exit.x * h + exit.y] = true;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            Point p = queue.poll();
+            for (int[] d : dirs) {
+                int x = p.x + d[0];
+                int y = p.y + d[1];
+                if (x < 0 || y < 0 || x >= w || y >= h || seen[x * h + y]) continue;
+                seen[x * h + y] = true;
+                GameObject o = originalObject(x, y);
+                if (o.getID() == 0) queue.add(new Point(x, y));
+                else if (walkable(o)) out.add(o.getStringID());
+            }
+        }
+        return out;
+    }
+
+    /** A player walks through it: no object, an object without collision (pressure plate, glyph trap...) or a door. */
+    private static boolean walkable(GameObject o) {
+        return o.getID() == 0 || !o.isSolid || o instanceof necesse.level.gameObject.DoorObject;
+    }
+
+    /** The base layer object a block had before the last debug-recorded processing. */
+    private static GameObject originalObject(int x, int y) {
+        int[] orig = WorldGenRandomizer.lastOriginals.get(new Point(x, y));
+        return ObjectRegistry.getObject(orig == null ? 0 : orig[1]);
+    }
+
+    private static String yes(boolean b) {
+        return b ? "sim" : "nao";
     }
 
     /** Null when the block and its 8 neighbors are walkable: no object on any layer (grass allowed if asked) and no liquid. */

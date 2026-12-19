@@ -22,19 +22,25 @@ import necesse.entity.objectEntity.ObjectEntity;
 import necesse.entity.objectEntity.interfaces.OEInventory;
 import necesse.inventory.Inventory;
 import necesse.inventory.lootTable.LootTable;
+import necesse.inventory.lootTable.presets.PaintingSelectionTable;
 import necesse.level.gameObject.GameObject;
 import necesse.level.gameTile.GameTile;
 import necesse.level.maps.CaveLevel;
 import necesse.level.maps.DeepCaveLevel;
 import necesse.level.maps.Level;
 import necesse.level.maps.SurfaceLevel;
+import necesse.level.maps.biomes.dungeon.DungeonArenaLevel;
+import necesse.level.maps.biomes.dungeon.DungeonLevel;
+import necesse.level.maps.biomes.temple.TempleArenaLevel;
+import necesse.level.maps.biomes.temple.TempleLevel;
 import necesse.level.maps.regionSystem.Region;
 import srs.core.SRS;
 import srs.core.SeedRandom;
 
 /**
  * Feature 19: rewrites every newly generated region of the surface, cave and deep cave, block by block, right after
- * the game generated it (presets included) and before it is lit and sent to clients.
+ * the game generated it (presets included) and before it is lit and sent to clients. Stage 2 ({@link #processLevel}):
+ * a new Dungeon or Temple, whole, right after its generation.
  * <p>
  * The decisions ({@link #decideTile}, {@link #decideObject}) are pure: they only read the pools and a hash of the seed,
  * the level and the position, so the same block always becomes the same thing on any machine.
@@ -48,7 +54,7 @@ public final class WorldGenRandomizer {
     public static final int SALT_LOOT = 5;
     public static final int SALT_LOOT_TABLE = 6;
 
-    /** Self test only: while true, {@link #process} records what it read and kept. */
+    /** Self test only: while true, {@link #process} and {@link #processLevel} record what they read and kept. */
     public static volatile boolean debug;
     /** Self test only: block -> {original tile id, then the original object id of each layer (base first)}, for every region processed while {@link #debug}. */
     public static final Map<Point, int[]> lastOriginals = Collections.synchronizedMap(new HashMap<Point, int[]>());
@@ -56,11 +62,20 @@ public final class WorldGenRandomizer {
     public static final Set<Point> lastKept = Collections.synchronizedSet(new HashSet<Point>());
     /** Self test only: blocks left exactly as generated (protected, multi-tile, unknown objects, chests with items). */
     public static final Set<Point> lastPreserved = Collections.synchronizedSet(new HashSet<Point>());
+    /**
+     * Self test only: blocks whose drawn object was turned into air for being invalid there. The check goes block by
+     * block, so it depends on the order for objects that need their neighbours (a tree can't stand beside a tree, a
+     * window needs walls on two opposite sides): one may fall while it still had a neighbour that fell after it.
+     */
+    public static final Set<Point> lastInvalidated = Collections.synchronizedSet(new HashSet<Point>());
 
-    /** Errors in {@link #process} logged with their stack trace; later ones are only counted. */
+    /** Errors in {@link #process} and {@link #processLevel} logged with their stack trace; later ones are only counted. */
     private static final int LOGGED_ERRORS = 3;
+    /** The Temple shrine (TempleShrinePreset, 5x6) around its epic painting, which the preset puts at (2,2). */
+    private static final int SHRINE_LEFT = 2, SHRINE_TOP = 2, SHRINE_WIDTH = 5, SHRINE_HEIGHT = 6;
 
     private static final AtomicInteger processed = new AtomicInteger();
+    private static final AtomicInteger processedLevels = new AtomicInteger();
     private static final AtomicInteger errors = new AtomicInteger();
     private static final Map<String, List<GameObject>> tierPools = new ConcurrentHashMap<>();
     private static volatile List<GameTile> solidTiles;
@@ -72,7 +87,12 @@ public final class WorldGenRandomizer {
         return processed.get();
     }
 
-    /** Exceptions caught while processing a region (the region keeps whatever was written so far). */
+    /** Dungeons and Temples processed whole ({@link #processLevel}). */
+    public static int processedLevels() {
+        return processedLevels.get();
+    }
+
+    /** Exceptions caught while processing a region or a level (it keeps whatever was written so far). */
     public static int errors() {
         return errors.get();
     }
@@ -214,21 +234,134 @@ public final class WorldGenRandomizer {
         if (level == null || region == null || !WorldGenPools.active() || level.isClient()) return;
         if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
         try {
-            apply(level, region);
+            apply(level, region, regionCentres(level, region), Collections.<Rectangle>emptyList(), null);
             processed.incrementAndGet();
         } catch (Throwable t) {
-            // every error is counted; only the first few are logged in full, so a bug can't flood the log
-            int n = errors.incrementAndGet();
-            if (n <= LOGGED_ERRORS) {
-                SRS.warn("mundo: falha ao processar a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier() + ": " + t);
-                t.printStackTrace();
-            } else if (n == LOGGED_ERRORS + 1) {
-                SRS.warn("mundo: mais falhas ao processar regioes; as proximas so sao contadas, sem log");
-            }
+            failed("a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier(), t);
         }
     }
 
-    private static void apply(Level level, Region region) {
+    /**
+     * Stage 2: called on exit of DungeonLevel.generateLevel() and TempleLevel.generateNew(...) (not when they threw),
+     * so only for a Dungeon or Temple generated now, never for one loaded from a save. The boss arenas are left alone.
+     * The safe ring centres and the Temple shrine are found on the whole level before anything is written, so a ring
+     * is never cut at a region border; then every region goes through the same pass as in stage 1. No world spawn here.
+     */
+    public static void processLevel(Level level) {
+        if (level == null || !WorldGenPools.dungeonsActive() || level.isClient()) return;
+        if (level instanceof DungeonArenaLevel || level instanceof TempleArenaLevel) return;
+        if (!(level instanceof DungeonLevel) && !(level instanceof TempleLevel)) return;
+        boolean record = debug;
+        try {
+            Set<Integer> epic = new HashSet<>();
+            if (level instanceof TempleLevel) {
+                for (String id : PaintingSelectionTable.epicPaintings.keySet()) {
+                    int objectID = ObjectRegistry.getObjectID(id);
+                    if (objectID > 0) epic.add(objectID);
+                }
+            }
+            int layers = ObjectLayerRegistry.getTotalLayers();
+            List<Point> centres = new ArrayList<>();
+            List<Rectangle> keep = new ArrayList<>();
+            List<Region> regions = new ArrayList<>();
+            for (int rx = 0; rx < level.regionManager.getRegionsWidth(); rx++) {
+                for (int ry = 0; ry < level.regionManager.getRegionsHeight(); ry++) {
+                    // the generation set every tile, so every region is loaded (loading one here would generate it)
+                    Region region = level.regionManager.getRegion(rx, ry, false);
+                    if (region == null) continue;
+                    regions.add(region);
+                    for (int x = 0; x < region.tileWidth; x++) {
+                        for (int y = 0; y < region.tileHeight; y++) {
+                            int tx = region.tileXOffset + x;
+                            int ty = region.tileYOffset + y;
+                            if (WorldGenPools.isEntrance(ObjectRegistry.getObject(region.objectLayer.getObjectIDByRegion(0, x, y)))) {
+                                centres.add(new Point(tx, ty));
+                            }
+                            for (int layer = 0; layer < layers && !epic.isEmpty(); layer++) {
+                                if (epic.contains(region.objectLayer.getObjectIDByRegion(layer, x, y))) {
+                                    keep.add(new Rectangle(tx - SHRINE_LEFT, ty - SHRINE_TOP, SHRINE_WIDTH, SHRINE_HEIGHT));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            synchronized (level.entityManager.lock) {
+                for (Mob m : level.entityManager.mobs) {
+                    if (!m.removed()) centres.add(new Point(m.getTileX(), m.getTileY()));
+                }
+            }
+            List<Point> placed = new ArrayList<>();
+            for (Region region : regions) apply(level, region, centres, keep, placed);
+            // a drawn object next to a region processed after its own was checked against that region's old blocks
+            // (a tree beside a tree drawn there later): checked again now that every block is final
+            for (Point p : placed) {
+                Region region = level.regionManager.getRegionByTile(p.x, p.y, false);
+                if (region == null) continue;
+                int rx = p.x - region.tileXOffset;
+                int ry = p.y - region.tileYOffset;
+                GameObject o = region.objectLayer.getObjectByRegion(0, rx, ry);
+                if (o.getID() != 0 && !o.isValid(level, 0, p.x, p.y)) {
+                    region.objectLayer.setObjectByRegion(0, rx, ry, 0);
+                    if (record) lastInvalidated.add(p);
+                }
+            }
+            processedLevels.incrementAndGet();
+        } catch (Throwable t) {
+            failed("o nivel " + level.getIdentifier(), t);
+        }
+    }
+
+    /** Every error is counted; only the first few are logged in full, so a bug can't flood the log. */
+    private static void failed(String what, Throwable t) {
+        int n = errors.incrementAndGet();
+        if (n <= LOGGED_ERRORS) {
+            SRS.warn("mundo: falha ao processar " + what + ": " + t);
+            t.printStackTrace();
+        } else if (n == LOGGED_ERRORS + 1) {
+            SRS.warn("mundo: mais falhas ao processar regioes ou niveis; as proximas so sao contadas, sem log");
+        }
+    }
+
+    /**
+     * Stage 1 safe point centres of a region besides its own ladders and entrances (which {@link #apply} finds): the
+     * world spawn, a ladder or entrance on the edge of a neighbour region generated before (its ring reaches into this
+     * one) and every mob the generation placed in the region.
+     */
+    private static List<Point> regionCentres(Level level, Region region) {
+        int w = region.tileWidth;
+        int h = region.tileHeight;
+        int ox = region.tileXOffset;
+        int oy = region.tileYOffset;
+        List<Point> centres = new ArrayList<>();
+        WorldEntity world = level.getWorldEntity();
+        if (world != null && world.spawnTile != null && level.getIdentifier().equals(world.spawnLevelIdentifier)) {
+            centres.add(new Point(world.spawnTile.x, world.spawnTile.y));
+        }
+        // only loaded neighbours are read; loading one here would generate it
+        for (int x = ox - 1; x <= ox + w; x++) {
+            for (int y = oy - 1; y <= oy + h; y++) {
+                if (x >= ox && x < ox + w && y >= oy && y < oy + h) continue;
+                Region n = level.regionManager.getRegionByTile(x, y, false);
+                if (n == null || n == region) continue;
+                if (WorldGenPools.isEntrance(ObjectRegistry.getObject(n.objectLayer.getObjectIDByRegion(0, x - n.tileXOffset, y - n.tileYOffset)))) {
+                    centres.add(new Point(x, y));
+                }
+            }
+        }
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs.getInRegion(region.regionX, region.regionY)) centres.add(new Point(m.getTileX(), m.getTileY()));
+        }
+        return centres;
+    }
+
+    /**
+     * The per-region pass both stages share. {@code centres}: safe ring centres besides the ladders and entrances in
+     * the region (a centre may lie outside it: only the ring blocks inside are marked). {@code keep}: rectangles left
+     * exactly as generated (tile and every layer), in every mode. {@code placedOut}: when not null, gets every block
+     * that kept a drawn object.
+     */
+    private static void apply(Level level, Region region, List<Point> centres, List<Rectangle> keep, List<Point> placedOut) {
         String mode = mode();
         boolean total = "total".equals(mode);
         long key = levelKey(level);
@@ -278,31 +411,15 @@ public final class WorldGenRandomizer {
                         preserved[i] = true;
                     }
                 }
-            }
-        }
-
-        // 2. safe points: the world spawn, protected objects (above) and every mob the generation placed
-        WorldEntity world = level.getWorldEntity();
-        if (world != null && world.spawnTile != null && level.getIdentifier().equals(world.spawnLevelIdentifier)) {
-            markSafe(safe, ox, oy, w, h, world.spawnTile.x, world.spawnTile.y);
-        }
-        // a ladder or entrance on the edge of a neighbour region generated before: its ring reaches into this one (only
-        // loaded neighbours are read; loading one here would generate it)
-        for (int x = ox - 1; x <= ox + w; x++) {
-            for (int y = oy - 1; y <= oy + h; y++) {
-                if (x >= ox && x < ox + w && y >= oy && y < oy + h) continue;
-                Region n = level.regionManager.getRegionByTile(x, y, false);
-                if (n == null || n == region) continue;
-                if (WorldGenPools.isEntrance(ObjectRegistry.getObject(n.objectLayer.getObjectIDByRegion(0, x - n.tileXOffset, y - n.tileYOffset)))) {
-                    markSafe(safe, ox, oy, w, h, x, y);
+                for (int k = 0; k < keep.size() && !preserved[i]; k++) {
+                    if (keep.get(k).contains(x, y)) preserved[i] = true;
                 }
             }
         }
-        List<Mob> mobs = new ArrayList<>();
-        synchronized (level.entityManager.lock) {
-            for (Mob m : level.entityManager.mobs.getInRegion(region.regionX, region.regionY)) mobs.add(m);
-        }
-        for (Mob m : mobs) markSafe(safe, ox, oy, w, h, m.getTileX(), m.getTileY());
+
+        // 2. safe points: protected entrances (above) and the given centres (stage 1: the world spawn, entrances on a
+        // loaded neighbour's edge and the region's mobs; stage 2: every entrance and mob of the level)
+        for (Point c : centres) markSafe(safe, ox, oy, w, h, c.x, c.y);
 
         // 3. tiles first, so the objects are checked against their final ground
         for (int rx = 0; rx < w; rx++) {
@@ -358,6 +475,7 @@ public final class WorldGenRandomizer {
                 if (!o.isValid(level, 0, ox + rx, oy + ry)) {
                     region.objectLayer.setObjectByRegion(0, rx, ry, 0);
                     placed[i] = false;
+                    if (record) lastInvalidated.add(new Point(ox + rx, oy + ry));
                 }
             }
         }
@@ -376,6 +494,14 @@ public final class WorldGenRandomizer {
                 ObjectEntity oe = level.entityManager.getObjectEntity(x, y);
                 if (oe == null || !oe.implementsOEInventory()) continue;
                 loot.get(index(tileHash(key, x, y, SALT_LOOT_TABLE), loot.size())).applyToLevel(new GameRandom(lootHash), 1F, level, x, y);
+            }
+        }
+
+        if (placedOut != null) {
+            for (int rx = 0; rx < w; rx++) {
+                for (int ry = 0; ry < h; ry++) {
+                    if (placed[rx * h + ry]) placedOut.add(new Point(ox + rx, oy + ry));
+                }
             }
         }
 
