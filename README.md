@@ -1,6 +1,6 @@
 # Super Randomizer Show
 
-Mod de randomizer para **Necesse** (versão 1.4.1). Tudo é gerado a partir de uma **seed**: a mesma seed sempre produz exatamente a mesma randomização, e o resultado completo fica gravado num arquivo de spoiler.
+Mod de randomizer para **Necesse** (versão 1.4.1). Randomiza onde aparecem mobs e chefes, comportamentos extras para os mobs, drops, receitas, lojas, dano, vida, defesa, visuais, projéteis, sons, traduções, recompensas, pesca e a geração do mundo (bloco a bloco ou trocando biomas inteiros). Tudo é gerado a partir de uma **seed**: a mesma seed sempre produz exatamente a mesma randomização, e o resultado completo fica gravado num arquivo de spoiler.
 
 ## O que é randomizado
 
