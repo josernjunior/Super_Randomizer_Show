@@ -99,17 +99,17 @@ public final class Presets {
     }
 
     private static final Row[] ROWS = {
-            new Row("d1", "Tranquilo", "Tranquil", r(0.4F, 0.6F), r(0.5F, 0.7F), r(0.5F, 0.7F), r(1.3F, 1.6F), r(1.3F, 2.0F), AI_OFF,
+            new Row("d1", "Tranquilo", "Tranquil", r(0.3F, 0.4F), r(0.5F, 0.7F), r(0.5F, 0.7F), r(1.3F, 1.6F), r(1.3F, 2.0F), AI_OFF,
                     r(1.5F, 3.0F), r(0.4F, 0.7F), true, true),
-            new Row("d2", "Leve", "Light", r(0.5F, 0.7F), r(0.6F, 0.8F), r(0.6F, 0.8F), r(1.2F, 1.4F), r(1.2F, 1.8F), AI_OFF,
+            new Row("d2", "Leve", "Light", r(0.4F, 0.5F), r(0.6F, 0.8F), r(0.6F, 0.8F), r(1.2F, 1.4F), r(1.2F, 1.8F), AI_OFF,
                     r(1.2F, 2.8F), r(0.5F, 0.8F), true, true),
-            new Row("d3", "Brando", "Mild", r(0.6F, 0.8F), r(0.7F, 0.9F), r(0.7F, 0.9F), r(1.0F, 1.3F), r(1.0F, 1.8F), AI_OFF,
+            new Row("d3", "Brando", "Mild", r(0.5F, 0.6F), r(0.7F, 0.9F), r(0.7F, 0.9F), r(1.0F, 1.3F), r(1.0F, 1.8F), AI_OFF,
                     r(0.8F, 2.5F), r(0.6F, 1.0F), true, true),
-            new Row("d4", "Equilibrado", "Balanced", r(0.8F, 1.0F), r(0.8F, 1.2F), r(0.8F, 1.2F), r(0.8F, 1.2F), r(0.8F, 1.6F), AI_NOBOSS,
-                    r(0.6F, 2.0F), r(0.8F, 1.2F), true, true),
-            new Row("d5", "Firme", "Firm", r(0.9F, 1.2F), r(0.9F, 1.3F), r(0.9F, 1.3F), r(0.8F, 1.1F), r(0.8F, 1.4F), AI_NOBOSS,
-                    r(0.5F, 1.8F), r(0.9F, 1.4F), true, true),
-            new Row("d6", "\u00c1rduo", "Arduous", r(1.0F, 1.4F), r(1.0F, 1.5F), r(1.0F, 1.5F), r(0.7F, 1.0F), r(0.7F, 1.3F), AI_ENEMIES,
+            new Row("d4", "Equilibrado", "Balanced", r(0.6F, 0.8F), r(0.8F, 1.2F), r(0.8F, 1.2F), r(0.8F, 1.2F), r(0.8F, 1.8F), AI_OFF,
+                    r(0.4F, 2.5F), null, true, true),
+            new Row("d5", "Firme", "Firm", r(0.8F, 1.0F), r(0.9F, 1.3F), r(0.9F, 1.3F), r(0.8F, 1.1F), r(0.8F, 1.4F), AI_NOBOSS,
+                    r(0.4F, 2.0F), r(0.9F, 1.4F), true, true),
+            new Row("d6", "\u00c1rduo", "Arduous", r(1.0F, 1.3F), r(1.0F, 1.5F), r(1.0F, 1.5F), r(0.7F, 1.0F), r(0.7F, 1.3F), AI_ENEMIES,
                     r(0.4F, 1.6F), r(1.0F, 1.6F), true, true),
             new Row("d7", "Severo", "Severe", r(1.2F, 1.6F), r(1.2F, 1.8F), r(1.1F, 1.7F), r(0.6F, 0.9F), r(0.7F, 1.2F), AI_ENEMIES,
                     r(0.4F, 1.4F), r(1.2F, 1.8F), true, true),
@@ -261,9 +261,9 @@ public final class Presets {
         s.dropQuantities = true;
         s.dropQuantityMin = r.drops[0];
         s.dropQuantityMax = r.drops[1];
-        s.shopPrices = true;
-        s.shopPricesMin = r.prices[0];
-        s.shopPricesMax = r.prices[1];
+        s.shopPrices = r.prices != null; // no prices: the mod default (off, 0.5-1.5)
+        s.shopPricesMin = r.prices != null ? r.prices[0] : 0.5F;
+        s.shopPricesMax = r.prices != null ? r.prices[1] : 1.5F;
         s.recipesFreeRevivalPotion = r.revive;
         s.dragonSoulsDrops = r.souls;
     }

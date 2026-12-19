@@ -3631,6 +3631,7 @@ public final class SelfTest {
         s.spoilerLog = false;
         s.townNPCPool = "human";
         s.dropGroups = "rocks";
+        s.weaponDamageMax = 1.1F; // no difficulty matches (the default challenge is Balanced)
         return s;
     }
 
@@ -3692,18 +3693,18 @@ public final class SelfTest {
 
     /** Spec table of the challenge set, per difficulty: damage, health, defense, knockback, weapons, drops, prices as min,max pairs. */
     private static final float[][] DIFFICULTY_TABLE = {
-            {0.4F, 0.6F, 0.5F, 0.7F, 0.5F, 0.7F, 1.3F, 1.6F, 1.3F, 2.0F, 1.5F, 3.0F, 0.4F, 0.7F},
-            {0.5F, 0.7F, 0.6F, 0.8F, 0.6F, 0.8F, 1.2F, 1.4F, 1.2F, 1.8F, 1.2F, 2.8F, 0.5F, 0.8F},
-            {0.6F, 0.8F, 0.7F, 0.9F, 0.7F, 0.9F, 1.0F, 1.3F, 1.0F, 1.8F, 0.8F, 2.5F, 0.6F, 1.0F},
-            {0.8F, 1.0F, 0.8F, 1.2F, 0.8F, 1.2F, 0.8F, 1.2F, 0.8F, 1.6F, 0.6F, 2.0F, 0.8F, 1.2F},
-            {0.9F, 1.2F, 0.9F, 1.3F, 0.9F, 1.3F, 0.8F, 1.1F, 0.8F, 1.4F, 0.5F, 1.8F, 0.9F, 1.4F},
-            {1.0F, 1.4F, 1.0F, 1.5F, 1.0F, 1.5F, 0.7F, 1.0F, 0.7F, 1.3F, 0.4F, 1.6F, 1.0F, 1.6F},
+            {0.3F, 0.4F, 0.5F, 0.7F, 0.5F, 0.7F, 1.3F, 1.6F, 1.3F, 2.0F, 1.5F, 3.0F, 0.4F, 0.7F},
+            {0.4F, 0.5F, 0.6F, 0.8F, 0.6F, 0.8F, 1.2F, 1.4F, 1.2F, 1.8F, 1.2F, 2.8F, 0.5F, 0.8F},
+            {0.5F, 0.6F, 0.7F, 0.9F, 0.7F, 0.9F, 1.0F, 1.3F, 1.0F, 1.8F, 0.8F, 2.5F, 0.6F, 1.0F},
+            {0.6F, 0.8F, 0.8F, 1.2F, 0.8F, 1.2F, 0.8F, 1.2F, 0.8F, 1.8F, 0.4F, 2.5F, 0.5F, 1.5F},
+            {0.8F, 1.0F, 0.9F, 1.3F, 0.9F, 1.3F, 0.8F, 1.1F, 0.8F, 1.4F, 0.4F, 2.0F, 0.9F, 1.4F},
+            {1.0F, 1.3F, 1.0F, 1.5F, 1.0F, 1.5F, 0.7F, 1.0F, 0.7F, 1.3F, 0.4F, 1.6F, 1.0F, 1.6F},
             {1.2F, 1.6F, 1.2F, 1.8F, 1.1F, 1.7F, 0.6F, 0.9F, 0.7F, 1.2F, 0.4F, 1.4F, 1.2F, 1.8F},
             {1.4F, 1.9F, 1.4F, 2.1F, 1.3F, 2.0F, 0.5F, 0.8F, 0.6F, 1.1F, 0.3F, 1.2F, 1.4F, 2.2F},
             {1.6F, 2.3F, 1.7F, 2.5F, 1.5F, 2.3F, 0.4F, 0.7F, 0.6F, 1.0F, 0.3F, 1.0F, 1.6F, 2.6F},
             {2.0F, 3.0F, 2.0F, 3.0F, 1.8F, 2.8F, 0.2F, 0.5F, 0.5F, 0.9F, 0.2F, 0.8F, 2.0F, 3.0F}};
     /** 0 = no extra AI, 1 = noboss, 2 = enemies; then free revival potion and guaranteed Dragon Souls. */
-    private static final int[] DIFFICULTY_AI = {0, 0, 0, 1, 1, 2, 2, 2, 2, 2};
+    private static final int[] DIFFICULTY_AI = {0, 0, 0, 0, 1, 2, 2, 2, 2, 2};
     private static final boolean[] DIFFICULTY_REVIVE = {true, true, true, true, true, true, true, false, false, false};
     private static final boolean[] DIFFICULTY_SOULS = {true, true, true, true, true, true, true, false, false, false};
 
@@ -3725,7 +3726,7 @@ public final class SelfTest {
             }
         }
         boolean on = s.enemyDamage && s.bossDamage && s.enemyHealth && s.bossHealth && s.enemyArmor && s.bossArmor && s.enemyKnockback
-                && s.bossKnockback && s.weaponDamage && s.dropQuantities && s.shopPrices;
+                && s.bossKnockback && s.weaponDamage && s.dropQuantities && s.shopPrices == (d != 3);
         if (!on) fail(failures, label, new IllegalStateException("opcao de desafio desligada"));
         if (!"preswap".equals(s.enemyDamageMode) || !"preswap".equals(s.bossDamageMode) || !"preswap".equals(s.enemyHealthMode)
                 || !"preswap".equals(s.bossHealthMode) || !"preswap".equals(s.enemyArmorMode) || !"preswap".equals(s.bossArmorMode)
@@ -3798,7 +3799,7 @@ public final class SelfTest {
                 fail(failures, "pre-chaos", new IllegalStateException("c1 deixou algo ligado"));
             }
             if ("c5".equals(p.id)) {
-                if (!(s.drops && s.recipes && s.visuals && s.translations && s.sounds && s.projectiles && s.extraAI && s.worldGen)
+                if (!(s.drops && s.recipes && s.visuals && s.translations && s.sounds && s.projectiles && s.worldGen)
                         || !"allbiomes".equals(s.worldGenMode) || !"wordsall".equals(s.translationMode) || !"anyresize".equals(s.visualMode)) {
                     fail(failures, "pre-chaos", new IllegalStateException("c5 nao esta no maximo"));
                 }
@@ -3895,9 +3896,13 @@ public final class SelfTest {
         }
         k.soundCategories = "music";
         if (!Presets.matchName(k, false).equals("Balanced")) fail(failures, "pre-name", new IllegalStateException("lista de sons: " + Presets.matchName(k, false)));
-        // the mod default is not named after the baseline chaos: that needs its Balanced challenge
-        if (!Presets.matchName(new SRSSettings(), false).equals("Custom")) {
-            fail(failures, "pre-name", new IllegalStateException("padrao: " + Presets.matchName(new SRSSettings(), false)));
+        // pre-default: the mod default is Variation + Balanced, with the Dragon Souls guarantee on
+        SRSSettings dflt = new SRSSettings();
+        Presets.Preset dd = Presets.matchingDifficulty(dflt);
+        Presets.Preset dc = Presets.matchingChaos(dflt);
+        if (!Presets.matchName(dflt, true).equals("Varia\u00e7\u00e3o + Equilibrado") || !Presets.matchName(dflt, false).equals("Variation + Balanced")
+                || dd == null || !"d4".equals(dd.id) || dc == null || !"c2".equals(dc.id) || !dflt.dragonSoulsDrops) {
+            fail(failures, "pre-default", new IllegalStateException("padrao: " + Presets.matchName(dflt, true)));
         }
         // noise below the slider step is still the preset
         SRSSettings n = new SRSSettings();

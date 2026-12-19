@@ -54,7 +54,7 @@ public class SRSSettings extends ModSettings {
     public float dropQuantityMax = 2.5F;
     public boolean randomItemDrop = true;
     public float randomItemDropChance = 0.01F;
-    public boolean dragonSoulsDrops = false;
+    public boolean dragonSoulsDrops = true;
 
     // 3 - Recipes
     public boolean recipes = false;
