@@ -324,7 +324,7 @@ public class SRSSettings extends ModSettings {
         data.addSafeString("fishingCatchesMode", fishingCatchesMode, "fish = cada peixe vira outro peixe | all = cada coisa pescada vira um item qualquer do jogo");
 
         data.addBoolean("worldGen", worldGen, "19 - Mundo: randomiza a geracao das areas novas da superficie e das cavernas");
-        data.addSafeString("worldGenMode", worldGenMode, "total = caos total, ignora cavernas, entradas, baus e vilas | respectful = caos respeitoso, mantem o desenho do mundo | category = cada bloco vira outro da mesma categoria | walls = so paredes e rochas");
+        data.addSafeString("worldGenMode", worldGenMode, "total = caos total, apaga cavernas, baus e vilas; escadas e entradas ficam |respectful = caos respeitoso, mantem o desenho do mundo | category = cada bloco vira outro da mesma categoria | walls = so paredes e rochas");
         data.addFloat("worldGenDensity", worldGenDensity, "19 - Mundo, so no caos total: chance de cada bloco ter um objeto (0.0 a 0.9)");
 
         data.addSafeString("excludeMobs", excludeMobs, "IDs de mobs que nunca devem ser randomizados (separados por virgula)");
@@ -466,6 +466,8 @@ public class SRSSettings extends ModSettings {
             worldGenMode = "respectful";
         }
         worldGenDensity = data.getFloat("worldGenDensity", worldGenDensity, false);
+        // a hand-edited NaN survives Math.max/min, and the total chaos would then put an object on every block
+        if (Float.isNaN(worldGenDensity)) worldGenDensity = 0.3F;
         worldGenDensity = Math.max(0F, Math.min(0.9F, worldGenDensity));
 
         excludeMobs = data.getSafeString("excludeMobs", excludeMobs, false);

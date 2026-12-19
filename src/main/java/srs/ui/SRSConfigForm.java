@@ -495,7 +495,7 @@ public class SRSConfigForm extends Form {
         section(t("19 - Mundo", "19 - World"));
         check(0, t("Randomizar a geração do mundo", "Randomize world generation"), s -> s.worldGen, (s, v) -> s.worldGen = v, null);
         Map<String, String> worldGenModes = new LinkedHashMap<>();
-        worldGenModes.put("total", t("Caos Total (ignora cavernas, entradas, baús e vilas)", "Total Chaos (ignores caves, entrances, chests and villages)"));
+        worldGenModes.put("total", t("Caos Total (apaga cavernas, baús e vilas; escadas e entradas ficam)", "Total Chaos (wipes caves, chests and villages; ladders and entrances stay)"));
         worldGenModes.put("respectful", t("Caos Respeitoso (mantém o desenho do mundo)", "Respectful Chaos (keeps the world's layout)"));
         worldGenModes.put("category", t("Caos Categoria (cada bloco vira outro do mesmo tipo)", "Category Chaos (each block becomes another of its kind)"));
         worldGenModes.put("walls", t("Só Paredes", "Walls Only"));
