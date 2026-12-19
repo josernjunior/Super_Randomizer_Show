@@ -11,7 +11,7 @@ e 7 espacos de save.
 - A aba "Avançado" vira uma aba numerada: mostra "20" e, com o mouse em cima, "Exceções" ("Exceptions" em ingles).
   O conteudo nao muda (spoiler, mobs e itens que nunca trocam).
 - Aba nova "PD" (dica "Pré-Definições", "Presets" em ingles), a PRIMEIRA aba (a que aparece ao abrir); as demais mantem os numeros 1 a 20.
-- A pre-definicao escolhida (a que bate com a tela) fica com o botao destacado (verde). Pocao gratis e Almas garantidas: ligadas de "Tranquilo" a "Severo"; desligadas de "Implacavel" a "Supremo". "Brutal" virou "Hiper" / "Hyper".
+- A pre-definicao escolhida (a que bate com a tela) fica com o botao destacado (verde). Pocao gratis e Almas garantidas: ligadas de "Tranquila" a "Severa"; desligadas de "Implacavel" a "Divina". "Brutal" virou "Ultimato" / "Ultimatum".
 - Save: arquivo temporario removido se a gravacao falhar (e sobras apagadas ao abrir); espacos fora de 1..7 sao recusados; Apagar desativado em espaco vazio e a confirmacao cita o nome.
 - A tela fica larga o suficiente para as 21 abas numeradas caberem com folga.
 - **10 pre-definicoes de dificuldade**, com nomes serios, que mudam **so as opcoes de desafio** e mantem visuais, sons,
@@ -28,7 +28,7 @@ e 7 espacos de save.
 - Aba PD, de cima para baixo (rolavel, como as outras):
   - **"Dificuldades"** (nota curta: "mudam só as opções de desafio; visuais, sons, traduções e o resto ficam"): 10
     botoes em duas colunas, cada um com o nome e um resumo de uma linha.
-  - **"Caos"** (nota: "mudam tudo, menos a seed e as exceções; depois dá para aplicar uma dificuldade por cima"):
+  - **"Caos"** (nota: "mudam tudo, menos a seed, o spoiler, as exceções e a dificuldade escolhida; dá para combinar um caos e uma dificuldade em qualquer ordem"):
     5 botoes, com resumo.
   - **"Configurações salvas"**: 7 linhas "Espaço N — <nome> (<data e hora>)" ou "Espaço N — vazio", cada uma com
     os botoes "Salvar aqui", "Carregar" e "Apagar" (Carregar e Apagar desativados num espaco vazio).
@@ -59,18 +59,18 @@ Tabela (nomes pt / en; "a–b" e o par min–max):
 
 | # | Nome | Dano inim./chefe | Vida inim./chefe | Defesa | Empurrao recebido | Armas do jogador | IA extra | Drops | Precos | Pocao gratis | Almas garantidas |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Tranquilo / Tranquil | 0,3–0,4 | 0,5–0,7 | 0,5–0,7 | 1,3–1,6 | 1,3–2,0 | nao | 1,5–3,0 | 0,4–0,7 | sim | sim |
+| 1 | Tranquila / Tranquil | 0,3–0,4 | 0,5–0,7 | 0,5–0,7 | 1,3–1,6 | 1,3–2,0 | nao | 1,5–3,0 | 0,4–0,7 | sim | sim |
 | 2 | Leve / Light | 0,4–0,5 | 0,6–0,8 | 0,6–0,8 | 1,2–1,4 | 1,2–1,8 | nao | 1,2–2,8 | 0,5–0,8 | sim | sim |
-| 3 | Brando / Mild | 0,5–0,6 | 0,7–0,9 | 0,7–0,9 | 1,0–1,3 | 1,0–1,8 | nao | 0,8–2,5 | 0,6–1,0 | sim | sim |
+| 3 | Branda / Mild | 0,5–0,6 | 0,7–0,9 | 0,7–0,9 | 1,0–1,3 | 1,0–1,8 | nao | 0,8–2,5 | 0,6–1,0 | sim | sim |
 | 4 | Equilibrado / Balanced | 0,6–0,8 | 0,8–1,2 | 0,8–1,2 | 0,8–1,2 | 0,8–1,8 | nao | 0,4–2,5 | desligados (0,5–1,5) | sim | sim |
 | 5 | Firme / Firm | 0,8–1,0 | 0,9–1,3 | 0,9–1,3 | 0,8–1,1 | 0,8–1,4 | `noboss` | 0,4–2,0 | 0,9–1,4 | sim | sim |
 | 6 | Árduo / Arduous | 1,0–1,3 | 1,0–1,5 | 1,0–1,5 | 0,7–1,0 | 0,7–1,3 | inimigos e chefes (`enemies`) | 0,4–1,6 | 1,0–1,6 | sim | sim |
-| 7 | Severo / Severe | 1,2–1,6 | 1,2–1,8 | 1,1–1,7 | 0,6–0,9 | 0,7–1,2 | `enemies` | 0,4–1,4 | 1,2–1,8 | sim | sim |
+| 7 | Severa / Severe | 1,2–1,6 | 1,2–1,8 | 1,1–1,7 | 0,6–0,9 | 0,7–1,2 | `enemies` | 0,4–1,4 | 1,2–1,8 | sim | sim |
 | 8 | Implacável / Relentless | 1,4–1,9 | 1,4–2,1 | 1,3–2,0 | 0,5–0,8 | 0,6–1,1 | `enemies` | 0,3–1,2 | 1,4–2,2 | nao | nao |
-| 9 | Hiper / Hyper | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | nao | nao |
-| 10 | Supremo / Supreme | 2,0–3,0 | 2,0–3,0 | 1,8–2,8 | 0,2–0,5 | 0,5–0,9 | `enemies` | 0,2–0,8 | 2,0–3,0 | nao | nao |
+| 9 | Ultimato / Ultimatum | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | nao | nao |
+| 10 | Divina / Divine | 2,0–3,0 | 2,0–3,0 | 1,8–2,8 | 0,2–0,5 | 0,5–0,9 | `enemies` | 0,2–0,8 | 2,0–3,0 | nao | nao |
 
-(Decisao do Claude: as faixas crescem de forma regular; "Brando" fica perto do padrao atual do mod.) O construtor
+(Decisao do Claude: as faixas crescem de forma regular; "Branda" fica perto do padrao atual do mod.) O construtor
 confere, no codigo de `MobDamageRandomizer`/`MobHealthRandomizer`/`MobStatRandomizer`, como min/max agem no modo
 `preswap` (se multiplicam por cima do valor do mob original) e, se nao agirem, usa o modo que faz a faixa valer, sem
 mudar a tabela; o resumo de cada botao diz o que de fato muda. Limites dos sliders da tela sao respeitados (um valor
@@ -88,12 +88,12 @@ slider (0,05) antes de comparar. Para um caos, compara-se toda a configuracao me
 ## Pre-definicoes de caos (mudam tudo)
 
 Partem do padrao do mod (`new SRSSettings()`), mantem a seed, `excludeMobs`, `excludeItems` e `spoilerLog`, e poem o
-conjunto de desafio no nivel 4 (Equilibrado). Do mais calmo ao mais caotico:
+conjunto de desafio como estava (ver "Decisao: caos e dificuldade independentes"). Do mais calmo ao mais caotico:
 
 | # | Nome | O que liga (alem do padrao) |
 |---|---|---|
 | 1 | Ordem / Order | Quase nada trocado: so aparecimento de mobs (sem chefes), drops por grupo, sem visuais, sons, traducoes, receitas, projeteis, recompensas, pesca e mundo. |
-| 2 | Variação / Variation | O padrao do mod (o que "Restaurar padrão" carrega), com o desafio Equilibrado; os dois botoes (Variação e Equilibrado) ficam verdes por padrao. |
+| 2 | Variação / Variation | Mobs, drops, lojas, equipamentos, visuais e sons: o padrao do mod (o que "Restaurar padrão" carrega); com o desafio Equilibrado do padrao, os dois botoes (Variação e Equilibrado) ficam verdes por padrao. |
 | 3 | Desordem / Disorder | Receitas 50% na mesma estacao, lojas por NPC, visuais em todos os grupos, sons com rotacao, mundo `respectful`, IA extra `noboss`, traducoes `entries`. |
 | 4 | Turbulência / Turbulence | Drops `all`, receitas 100%, visuais modo `any` com rotacao e Troca Bugada, traducoes `words`, projeteis com velocidade, mundo `category` com Dungeon, recompensas e pesca `all`, troca de biomas nao. |
 | 5 | Caos Absoluto / Absolute Chaos | Tudo no maximo: drops `all` com todos os grupos, receitas 100% em qualquer estacao, lojas por NPC com precos, visuais `anyresize` em todas as pastas e grupos com Troca Bugada e rotacao, traducoes `wordsall`, todos os sons com rotacao, projeteis com velocidade, IA extra `withnpcs` com as 25, equipamentos (efeitos `all`, bonus `swap`), recompensas e pesca `all`, mundo `allbiomes` (Troca de Todos os Biomas). |
@@ -144,5 +144,20 @@ verde numa instalacao nova e depois de "Restaurar padrão". "Equilibrado" (d4) e
 desafio (dano 0,6–0,8, vida/defesa/empurrao 0,8–1,2, armas 0,8–1,8, drops 0,4–2,5, IA extra e precos desligados com
 precos 0,5–1,5, pocao gratis ligada) e a escada foi reajustada: dano d1 0,3–0,4, d2 0,4–0,5, d3 0,5–0,6, d5 0,8–1,0,
 d6 1,0–1,3; drops d5 0,4–2,0. A IA extra `noboss` passa a comecar em "Firme". Unico padrao que muda: `dragonSoulsDrops`
-vira `true` (Almas garantidas ligadas de "Tranquilo" a "Severo", desligadas de "Implacável" a "Supremo"). cfgs
+vira `true` (Almas garantidas ligadas de "Tranquila" a "Severa", desligadas de "Implacável" a "Divina"). cfgs
 antigos mantem o proprio valor.
+
+## Decisao: caos e dificuldade independentes
+
+Decisao do usuario: mudar o caos nao pode interferir na dificuldade escolhida, nem o contrario. Um caos nao escreve nenhum
+campo do conjunto de desafio (guarda os do jogador, como a seed, as excecoes e o spoiler) e nao aplica mais o "Equilibrado".
+O reconhecimento de um caos ignora o conjunto de desafio, sem caso especial para o Variação: depois de Variação + outra
+dificuldade os dois botoes continuam verdes e o nome continua "Variação + <dificuldade>". Um caos e uma dificuldade dao o
+mesmo resultado em qualquer ordem. Uma dificuldade so mexe no conjunto de desafio e o reconhecimento dela ignora tudo fora dele.
+
+## Decisao: visuais do padrao (Variação)
+
+O padrao do mod nos visuais passa a ser so a pasta `mobs` ("Mobs e NPCs"), com `visuals`, Troca Bugada Divertida e Rotacao
+ligadas (nenhuma outra caixa da aba vem marcada). Os caos 3 a 5 mantem todas as pastas e grupos (`ALL_VISUAL_FOLDERS`,
+definido explicitamente). A migracao de um cfg antigo sem `visualMode` com `mobs,projectiles` continua levando a todas as caixas
+(o que aquela versao fazia); cfgs que ja tem `visualFolders` salvo nao mudam.

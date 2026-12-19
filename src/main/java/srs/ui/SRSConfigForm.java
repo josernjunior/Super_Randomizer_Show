@@ -828,8 +828,8 @@ public class SRSConfigForm extends Form {
         presetButtons(Presets.difficulties());
         flow.next(6);
         sectionTitle(t("Caos", "Chaos"));
-        note(0, t("Mudam tudo, menos a seed, o spoiler e as exceções; depois dá para aplicar uma dificuldade por cima.",
-                "They change everything except the seed, the spoiler and the exceptions; a difficulty can be applied on top afterwards."));
+        note(0, t("Mudam tudo, menos a seed, o spoiler, as exceções e a dificuldade escolhida; dá para combinar um caos e uma dificuldade em qualquer ordem.",
+                "They change everything except the seed, the spoiler, the exceptions and the chosen difficulty; a chaos and a difficulty can be combined in any order."));
         presetButtons(Presets.chaos());
         flow.next(6);
         sectionTitle(t("Configurações salvas", "Saved settings"));
@@ -854,12 +854,18 @@ public class SRSConfigForm extends Form {
             for (int c = 0; c < 2 && i + c < list.size(); c++) {
                 Presets.Preset preset = list.get(i + c);
                 int x = x(0) + c * columnWidth;
-                FormTextButton button = content.addComponent(new FormTextButton(preset.name(pt), preset.name(pt) + ": " + preset.summary(pt), x, y,
+                // Difficulties show only their name: no numbers on the button, in its tooltip or in the confirmation
+                String tip = preset.chaos ? preset.name(pt) + ": " + preset.summary(pt) : preset.name(pt);
+                FormTextButton button = content.addComponent(new FormTextButton(preset.name(pt), tip, x, y,
                         columnWidth - 10, FormInputSize.SIZE_32, preset == chosen ? ButtonColor.GREEN : ButtonColor.BASE));
                 button.onClicked(e -> askPreset(preset));
-                FormLabel summary = content.addComponent(new FormLabel(preset.summary(pt),
-                        new FontOptions(12).color(getInterfaceStyle().inactiveTextColor), -1, x + 4, y + 36, columnWidth - 18));
-                rowHeight = Math.max(rowHeight, 36 + summary.getHeight() + 8);
+                if (preset.chaos) {
+                    FormLabel summary = content.addComponent(new FormLabel(preset.summary(pt),
+                            new FontOptions(12).color(getInterfaceStyle().inactiveTextColor), -1, x + 4, y + 36, columnWidth - 18));
+                    rowHeight = Math.max(rowHeight, 36 + summary.getHeight() + 8);
+                } else {
+                    rowHeight = Math.max(rowHeight, 40);
+                }
             }
             flow.next(rowHeight);
         }
@@ -913,11 +919,13 @@ public class SRSConfigForm extends Form {
     private void askPreset(Presets.Preset preset) {
         pull();
         boolean pt = Lang.portuguese();
-        String what = preset.chaos
-                ? t("Isto substitui quase toda a configuração (a seed, o spoiler e as exceções ficam). ",
-                "This replaces almost the whole configuration (the seed, the spoiler and the exceptions stay). ")
-                : t("Isto muda só as opções de desafio. ", "This only changes the challenge options. ");
-        String message = t("Aplicar ", "Apply ") + preset.name(pt) + "? " + what + preset.summary(pt) + ".";
+        String message = preset.chaos
+                ? t("Aplicar ", "Apply ") + preset.name(pt) + "? "
+                + t("Isto substitui quase toda a configuração (a seed, o spoiler, as exceções e a dificuldade ficam). ",
+                "This replaces almost the whole configuration (the seed, the spoiler, the exceptions and the difficulty stay). ")
+                + preset.summary(pt) + "."
+                : t("Aplicar a dificuldade " + preset.name(pt) + "? Muda só as opções de desafio (força de inimigos e chefes, suas armas, IA extra, drops, preços e ajudas de progresso); a pré-definição de caos e o resto ficam.",
+                "Apply the " + preset.name(pt) + " difficulty? It only changes the challenge options (enemy and boss strength, your weapons, extra AI, drops, prices and progression aids); the chaos preset and everything else stay.");
         ChoiceDialog dialog = choiceDialog();
         dialog.setup(message, new String[]{t("Salvar antes", "Save first"), t("Aplicar sem salvar", "Apply without saving"), t("Cancelar", "Cancel")},
                 new Runnable[]{() -> {

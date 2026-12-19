@@ -13,8 +13,8 @@ import srs.ai.ExtraAICatalog;
 /**
  * The 15 ready-made settings of the settings screen: 10 difficulties (they only touch the challenge set, see
  * {@link #CHALLENGE_FIELDS}) and 5 chaos levels (they replace everything but the seed, the exclusions and the spoiler
- * flag, then put the challenge set at the Balanced level). Pure data and logic: no client classes, so the headless
- * self test can run it. Names and summaries are stored in both languages as plain strings.
+ * flag, and leave the challenge set as the player had it, so the two kinds combine in any order). Pure data and logic: no client classes, so the headless
+ * self test can run it. Names are stored in both languages as plain strings; only chaos levels have a summary (difficulties never show their numbers).
  */
 public final class Presets {
 
@@ -99,11 +99,11 @@ public final class Presets {
     }
 
     private static final Row[] ROWS = {
-            new Row("d1", "Tranquilo", "Tranquil", r(0.3F, 0.4F), r(0.5F, 0.7F), r(0.5F, 0.7F), r(1.3F, 1.6F), r(1.3F, 2.0F), AI_OFF,
+            new Row("d1", "Tranquila", "Tranquil", r(0.3F, 0.4F), r(0.5F, 0.7F), r(0.5F, 0.7F), r(1.3F, 1.6F), r(1.3F, 2.0F), AI_OFF,
                     r(1.5F, 3.0F), r(0.4F, 0.7F), true, true),
             new Row("d2", "Leve", "Light", r(0.4F, 0.5F), r(0.6F, 0.8F), r(0.6F, 0.8F), r(1.2F, 1.4F), r(1.2F, 1.8F), AI_OFF,
                     r(1.2F, 2.8F), r(0.5F, 0.8F), true, true),
-            new Row("d3", "Brando", "Mild", r(0.5F, 0.6F), r(0.7F, 0.9F), r(0.7F, 0.9F), r(1.0F, 1.3F), r(1.0F, 1.8F), AI_OFF,
+            new Row("d3", "Branda", "Mild", r(0.5F, 0.6F), r(0.7F, 0.9F), r(0.7F, 0.9F), r(1.0F, 1.3F), r(1.0F, 1.8F), AI_OFF,
                     r(0.8F, 2.5F), r(0.6F, 1.0F), true, true),
             new Row("d4", "Equilibrado", "Balanced", r(0.6F, 0.8F), r(0.8F, 1.2F), r(0.8F, 1.2F), r(0.8F, 1.2F), r(0.8F, 1.8F), AI_OFF,
                     r(0.4F, 2.5F), null, true, true),
@@ -111,13 +111,13 @@ public final class Presets {
                     r(0.4F, 2.0F), r(0.9F, 1.4F), true, true),
             new Row("d6", "\u00c1rduo", "Arduous", r(1.0F, 1.3F), r(1.0F, 1.5F), r(1.0F, 1.5F), r(0.7F, 1.0F), r(0.7F, 1.3F), AI_ENEMIES,
                     r(0.4F, 1.6F), r(1.0F, 1.6F), true, true),
-            new Row("d7", "Severo", "Severe", r(1.2F, 1.6F), r(1.2F, 1.8F), r(1.1F, 1.7F), r(0.6F, 0.9F), r(0.7F, 1.2F), AI_ENEMIES,
+            new Row("d7", "Severa", "Severe", r(1.2F, 1.6F), r(1.2F, 1.8F), r(1.1F, 1.7F), r(0.6F, 0.9F), r(0.7F, 1.2F), AI_ENEMIES,
                     r(0.4F, 1.4F), r(1.2F, 1.8F), true, true),
             new Row("d8", "Implac\u00e1vel", "Relentless", r(1.4F, 1.9F), r(1.4F, 2.1F), r(1.3F, 2.0F), r(0.5F, 0.8F), r(0.6F, 1.1F), AI_ENEMIES,
                     r(0.3F, 1.2F), r(1.4F, 2.2F), false, false),
-            new Row("d9", "Hiper", "Hyper", r(1.6F, 2.3F), r(1.7F, 2.5F), r(1.5F, 2.3F), r(0.4F, 0.7F), r(0.6F, 1.0F), AI_ENEMIES,
+            new Row("d9", "Ultimato", "Ultimatum", r(1.6F, 2.3F), r(1.7F, 2.5F), r(1.5F, 2.3F), r(0.4F, 0.7F), r(0.6F, 1.0F), AI_ENEMIES,
                     r(0.3F, 1.0F), r(1.6F, 2.6F), false, false),
-            new Row("d10", "Supremo", "Supreme", r(2.0F, 3.0F), r(2.0F, 3.0F), r(1.8F, 2.8F), r(0.2F, 0.5F), r(0.5F, 0.9F), AI_ENEMIES,
+            new Row("d10", "Divina", "Divine", r(2.0F, 3.0F), r(2.0F, 3.0F), r(1.8F, 2.8F), r(0.2F, 0.5F), r(0.5F, 0.9F), AI_ENEMIES,
                     r(0.2F, 0.8F), r(2.0F, 3.0F), false, false),
     };
 
@@ -126,8 +126,8 @@ public final class Presets {
                     "Quase nada troca: s\u00f3 onde os mobs aparecem (sem chefes) e os drops por grupo",
                     "Almost nothing swaps: only where mobs spawn (no bosses) and drops by group"},
             {"c2", "Varia\u00e7\u00e3o", "Variation",
-                    "O padr\u00e3o do mod, com o desafio Equilibrado",
-                    "The mod defaults, with the Balanced challenge"},
+                    "Mobs, drops, lojas, equipamentos, visuais e sons",
+                    "Mobs, drops, shops, gear, visuals and sounds"},
             {"c3", "Desordem", "Disorder",
                     "Receitas 50% na mesma esta\u00e7\u00e3o, lojas por NPC, visuais, sons, tradu\u00e7\u00f5es e mundo respeitoso",
                     "Recipes 50% same station, shops by NPC, visuals, sounds, translations and respectful world"},
@@ -145,31 +145,12 @@ public final class Presets {
     static {
         List<Preset> d = new ArrayList<Preset>();
         for (Row row : ROWS) {
-            String pt = "Inimigos: dano " + range(row.dmg, true) + ", vida " + range(row.hp, true) + " | Armas " + range(row.weapon, true)
-                    + " | Drops " + range(row.drops, true) + " | " + aiText(row.ai, true);
-            String en = "Enemies: damage " + range(row.dmg, false) + ", health " + range(row.hp, false) + " | Weapons " + range(row.weapon, false)
-                    + " | Drops " + range(row.drops, false) + " | " + aiText(row.ai, false);
-            d.add(new Preset(row.id, row.pt, row.en, pt, en, false));
+            d.add(new Preset(row.id, row.pt, row.en, "", "", false));
         }
         DIFFICULTIES = Collections.unmodifiableList(d);
         List<Preset> c = new ArrayList<Preset>();
         for (String[] row : CHAOS) c.add(new Preset(row[0], row[1], row[2], row[3], row[4], true));
         CHAOS_LIST = Collections.unmodifiableList(c);
-    }
-
-    private static String range(float[] r, boolean pt) {
-        String s = "x" + num(r[0]) + "-" + num(r[1]);
-        return pt ? s.replace('.', ',') : s;
-    }
-
-    private static String num(float v) {
-        return String.format(java.util.Locale.ROOT, "%.1f", v);
-    }
-
-    private static String aiText(int ai, boolean pt) {
-        if (ai == AI_OFF) return pt ? "sem IA extra" : "no extra AI";
-        if (ai == AI_NOBOSS) return pt ? "IA extra sem chefes" : "extra AI, no bosses";
-        return pt ? "IA extra com chefes" : "extra AI with bosses";
     }
 
     private Presets() {
@@ -198,13 +179,28 @@ public final class Presets {
         String excludeMobs = s.excludeMobs;
         String excludeItems = s.excludeItems;
         boolean spoilerLog = s.spoilerLog;
+        SRSSettings challenge = new SRSSettings();
+        copyFields(s, challenge);
         copyAll(new SRSSettings(), s);
         applyChaosRow(p.id, s);
+        copyFields(challenge, s);
         s.seed = seed;
         s.excludeMobs = excludeMobs;
         s.excludeItems = excludeItems;
         s.spoilerLog = spoilerLog;
-        applyChallenge(row("d4"), s);
+    }
+
+    /** Copies only the challenge set from one settings object to another. */
+    private static void copyFields(SRSSettings from, SRSSettings to) {
+        for (Field f : SRSSettings.class.getFields()) {
+            if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
+            if (!CHALLENGE_FIELDS.contains(f.getName())) continue;
+            try {
+                f.set(to, f.get(from));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(f.getName(), e);
+            }
+        }
     }
 
     private static void copyAll(SRSSettings from, SRSSettings to) {
@@ -273,7 +269,7 @@ public final class Presets {
 
     /**
      * Everything a chaos level changes beyond the mod defaults (the settings already hold the defaults here).
-     * A chaos never sets challenge fields itself: they always come from the "d4" (Equilibrado) row, applied after this.
+     * A chaos never sets challenge fields: apply() puts the challenge set back after this.
      */
     private static void applyChaosRow(String id, SRSSettings s) {
         if ("c1".equals(id)) {
@@ -303,6 +299,7 @@ public final class Presets {
             s.shops = true;
             s.shopsMode = "npcs";
             s.visuals = true;
+            s.visualFolders = SRSSettings.ALL_VISUAL_FOLDERS;
             s.visualMode = "groups";
             s.visualRotation = true;
             s.sounds = true;
@@ -321,6 +318,7 @@ public final class Presets {
             s.shops = true;
             s.shopsMode = "npcs";
             s.visuals = true;
+            s.visualFolders = SRSSettings.ALL_VISUAL_FOLDERS;
             s.visualMode = "any";
             s.visualRotation = true;
             s.funnyBuggedSwap = true;
@@ -351,6 +349,7 @@ public final class Presets {
             s.shops = true;
             s.shopsMode = "npcs";
             s.visuals = true;
+            s.visualFolders = SRSSettings.ALL_VISUAL_FOLDERS;
             s.visualMode = "anyresize";
             s.visualRotation = true;
             s.funnyBuggedSwap = true;
@@ -421,11 +420,7 @@ public final class Presets {
         SRSSettings ref = new SRSSettings();
         copyAll(s, ref);
         apply(p, ref);
-        if (!sameFields(ref, s, false, true)) return false;
-        // The baseline chaos is the mod default: it only names a configuration that also carries its Balanced challenge
-        SRSSettings baseline = new SRSSettings();
-        if (sameFields(baseline, ref, false, true)) return sameFields(rowSettings("d4"), s, true, false);
-        return true;
+        return sameFields(ref, s, false, true);
     }
 
     private static SRSSettings rowSettings(String id) {
