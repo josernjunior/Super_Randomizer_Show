@@ -28,7 +28,7 @@ e 7 espacos de save.
 - Aba PD, de cima para baixo (rolavel, como as outras):
   - **"Dificuldades"** (nota curta: "mudam só as opções de desafio; visuais, sons, traduções e o resto ficam"): 10
     botoes em duas colunas, cada um com o nome e um resumo de uma linha.
-  - **"Caos"** (nota: "mudam tudo, menos a seed e as exceções; depois dá para aplicar uma dificuldade por cima"):
+  - **"Caos"** (nota: "mudam tudo, menos a seed, o spoiler, as exceções e a dificuldade escolhida; dá para combinar um caos e uma dificuldade em qualquer ordem"):
     5 botoes, com resumo.
   - **"Configurações salvas"**: 7 linhas "Espaço N — <nome> (<data e hora>)" ou "Espaço N — vazio", cada uma com
     os botoes "Salvar aqui", "Carregar" e "Apagar" (Carregar e Apagar desativados num espaco vazio).
@@ -88,12 +88,12 @@ slider (0,05) antes de comparar. Para um caos, compara-se toda a configuracao me
 ## Pre-definicoes de caos (mudam tudo)
 
 Partem do padrao do mod (`new SRSSettings()`), mantem a seed, `excludeMobs`, `excludeItems` e `spoilerLog`, e poem o
-conjunto de desafio no nivel 4 (Equilibrado). Do mais calmo ao mais caotico:
+conjunto de desafio como estava (ver "Decisao: caos e dificuldade independentes"). Do mais calmo ao mais caotico:
 
 | # | Nome | O que liga (alem do padrao) |
 |---|---|---|
 | 1 | Ordem / Order | Quase nada trocado: so aparecimento de mobs (sem chefes), drops por grupo, sem visuais, sons, traducoes, receitas, projeteis, recompensas, pesca e mundo. |
-| 2 | Variação / Variation | O padrao do mod (o que "Restaurar padrão" carrega), com o desafio Equilibrado; os dois botoes (Variação e Equilibrado) ficam verdes por padrao. |
+| 2 | Variação / Variation | O padrao do mod (o que "Restaurar padrão" carrega); com o desafio Equilibrado do padrao, os dois botoes (Variação e Equilibrado) ficam verdes por padrao. |
 | 3 | Desordem / Disorder | Receitas 50% na mesma estacao, lojas por NPC, visuais em todos os grupos, sons com rotacao, mundo `respectful`, IA extra `noboss`, traducoes `entries`. |
 | 4 | Turbulência / Turbulence | Drops `all`, receitas 100%, visuais modo `any` com rotacao e Troca Bugada, traducoes `words`, projeteis com velocidade, mundo `category` com Dungeon, recompensas e pesca `all`, troca de biomas nao. |
 | 5 | Caos Absoluto / Absolute Chaos | Tudo no maximo: drops `all` com todos os grupos, receitas 100% em qualquer estacao, lojas por NPC com precos, visuais `anyresize` em todas as pastas e grupos com Troca Bugada e rotacao, traducoes `wordsall`, todos os sons com rotacao, projeteis com velocidade, IA extra `withnpcs` com as 25, equipamentos (efeitos `all`, bonus `swap`), recompensas e pesca `all`, mundo `allbiomes` (Troca de Todos os Biomas). |
@@ -146,3 +146,11 @@ precos 0,5–1,5, pocao gratis ligada) e a escada foi reajustada: dano d1 0,3–
 d6 1,0–1,3; drops d5 0,4–2,0. A IA extra `noboss` passa a comecar em "Firme". Unico padrao que muda: `dragonSoulsDrops`
 vira `true` (Almas garantidas ligadas de "Tranquilo" a "Severo", desligadas de "Implacável" a "Supremo"). cfgs
 antigos mantem o proprio valor.
+
+## Decisao: caos e dificuldade independentes
+
+Decisao do usuario: mudar o caos nao pode interferir na dificuldade escolhida, nem o contrario. Um caos nao escreve nenhum
+campo do conjunto de desafio (guarda os do jogador, como a seed, as excecoes e o spoiler) e nao aplica mais o "Equilibrado".
+O reconhecimento de um caos ignora o conjunto de desafio, sem caso especial para o Variação: depois de Variação + outra
+dificuldade os dois botoes continuam verdes e o nome continua "Variação + <dificuldade>". Um caos e uma dificuldade dao o
+mesmo resultado em qualquer ordem. Uma dificuldade so mexe no conjunto de desafio e o reconhecimento dela ignora tudo fora dele.

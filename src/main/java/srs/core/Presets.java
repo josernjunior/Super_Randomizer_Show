@@ -13,7 +13,7 @@ import srs.ai.ExtraAICatalog;
 /**
  * The 15 ready-made settings of the settings screen: 10 difficulties (they only touch the challenge set, see
  * {@link #CHALLENGE_FIELDS}) and 5 chaos levels (they replace everything but the seed, the exclusions and the spoiler
- * flag, then put the challenge set at the Balanced level). Pure data and logic: no client classes, so the headless
+ * flag, and leave the challenge set as the player had it, so the two kinds combine in any order). Pure data and logic: no client classes, so the headless
  * self test can run it. Names and summaries are stored in both languages as plain strings.
  */
 public final class Presets {
@@ -126,8 +126,8 @@ public final class Presets {
                     "Quase nada troca: s\u00f3 onde os mobs aparecem (sem chefes) e os drops por grupo",
                     "Almost nothing swaps: only where mobs spawn (no bosses) and drops by group"},
             {"c2", "Varia\u00e7\u00e3o", "Variation",
-                    "O padr\u00e3o do mod, com o desafio Equilibrado",
-                    "The mod defaults, with the Balanced challenge"},
+                    "O padr\u00e3o do mod",
+                    "The mod defaults"},
             {"c3", "Desordem", "Disorder",
                     "Receitas 50% na mesma esta\u00e7\u00e3o, lojas por NPC, visuais, sons, tradu\u00e7\u00f5es e mundo respeitoso",
                     "Recipes 50% same station, shops by NPC, visuals, sounds, translations and respectful world"},
@@ -198,13 +198,28 @@ public final class Presets {
         String excludeMobs = s.excludeMobs;
         String excludeItems = s.excludeItems;
         boolean spoilerLog = s.spoilerLog;
+        SRSSettings challenge = new SRSSettings();
+        copyFields(s, challenge);
         copyAll(new SRSSettings(), s);
         applyChaosRow(p.id, s);
+        copyFields(challenge, s);
         s.seed = seed;
         s.excludeMobs = excludeMobs;
         s.excludeItems = excludeItems;
         s.spoilerLog = spoilerLog;
-        applyChallenge(row("d4"), s);
+    }
+
+    /** Copies only the challenge set from one settings object to another. */
+    private static void copyFields(SRSSettings from, SRSSettings to) {
+        for (Field f : SRSSettings.class.getFields()) {
+            if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
+            if (!CHALLENGE_FIELDS.contains(f.getName())) continue;
+            try {
+                f.set(to, f.get(from));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(f.getName(), e);
+            }
+        }
     }
 
     private static void copyAll(SRSSettings from, SRSSettings to) {
@@ -273,7 +288,7 @@ public final class Presets {
 
     /**
      * Everything a chaos level changes beyond the mod defaults (the settings already hold the defaults here).
-     * A chaos never sets challenge fields itself: they always come from the "d4" (Equilibrado) row, applied after this.
+     * A chaos never sets challenge fields: apply() puts the challenge set back after this.
      */
     private static void applyChaosRow(String id, SRSSettings s) {
         if ("c1".equals(id)) {
@@ -421,11 +436,7 @@ public final class Presets {
         SRSSettings ref = new SRSSettings();
         copyAll(s, ref);
         apply(p, ref);
-        if (!sameFields(ref, s, false, true)) return false;
-        // The baseline chaos is the mod default: it only names a configuration that also carries its Balanced challenge
-        SRSSettings baseline = new SRSSettings();
-        if (sameFields(baseline, ref, false, true)) return sameFields(rowSettings("d4"), s, true, false);
-        return true;
+        return sameFields(ref, s, false, true);
     }
 
     private static SRSSettings rowSettings(String id) {

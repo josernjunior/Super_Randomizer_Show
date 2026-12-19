@@ -3609,9 +3609,9 @@ public final class SelfTest {
         SRSSettings s = new SRSSettings();
         Presets.apply(Presets.difficulties().get(5), s);
         slotCheck(failures, "slot-name", slots.write(1, s, true), "write pt");
-        slotCheck(failures, "slot-name", "\u00c1rduo".equals(slots.read(1).name), "pt: " + slots.read(1).name);
+        slotCheck(failures, "slot-name", "Varia\u00e7\u00e3o + \u00c1rduo".equals(slots.read(1).name), "pt: " + slots.read(1).name);
         slotCheck(failures, "slot-name", slots.write(1, s, false), "write en");
-        slotCheck(failures, "slot-name", "Arduous".equals(slots.read(1).name), "en: " + slots.read(1).name);
+        slotCheck(failures, "slot-name", "Variation + Arduous".equals(slots.read(1).name), "en: " + slots.read(1).name);
         slots.delete(1);
     }
 
@@ -3664,6 +3664,11 @@ public final class SelfTest {
             testPresetChaos(failures);
         } catch (Throwable t) {
             fail(failures, "pre-chaos", t);
+        }
+        try {
+            testPresetIndependent(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-independent", t);
         }
         try {
             testPresetLimits(failures);
@@ -3776,8 +3781,56 @@ public final class SelfTest {
                     || s.spoilerLog != before.spoilerLog) {
                 fail(failures, "pre-chaos", new IllegalStateException(p.id + " mudou seed, exclusoes ou spoiler"));
             }
-            checkChallenge(s, 3, "pre-chaos " + p.id, failures);
-            // nothing is left of the strange configuration: the same preset on the default gives the same thing
+            // the challenge set stays as the player had it, whatever it was
+            for (java.lang.reflect.Field f : settingFields()) {
+                if (Presets.CHALLENGE_FIELDS.contains(f.getName()) && !get(f, before).equals(get(f, s))) {
+                    fail(failures, "pre-chaos", new IllegalStateException(p.id + " mudou o campo de desafio " + f.getName()));
+                }
+            }
+            // after each difficulty first, the chaos leaves that difficulty alone
+            for (int d = 0; d < Presets.difficulties().size(); d++) {
+                SRSSettings withDiff = strangeSettings();
+                Presets.apply(Presets.difficulties().get(d), withDiff);
+                SRSSettings after = strangeSettings();
+                Presets.apply(Presets.difficulties().get(d), after);
+                Presets.apply(p, after);
+                checkChallenge(after, d, "pre-chaos " + p.id + " sobre d" + (d + 1), failures);
+                for (java.lang.reflect.Field f : settingFields()) {
+                    if (Presets.CHALLENGE_FIELDS.contains(f.getName()) && !get(f, withDiff).equals(get(f, after))) {
+                        fail(failures, "pre-chaos", new IllegalStateException(p.id + " mudou " + f.getName() + " sobre d" + (d + 1)));
+                    }
+                }
+            }
+            // no chaos row writes a challenge field: two inputs that differ only there stay different and equal to their inputs
+            SRSSettings lo = strangeSettings();
+            lo.enemyDamageMin = 0.3F;
+            lo.extraAI = false;
+            lo.dragonSoulsDrops = false;
+            SRSSettings hi = strangeSettings();
+            hi.enemyDamageMin = 2.5F;
+            hi.extraAI = true;
+            hi.extraAIMode = "enemies";
+            hi.dragonSoulsDrops = true;
+            SRSSettings loIn = strangeSettings();
+            loIn.enemyDamageMin = 0.3F;
+            loIn.extraAI = false;
+            loIn.dragonSoulsDrops = false;
+            SRSSettings hiIn = strangeSettings();
+            hiIn.enemyDamageMin = 2.5F;
+            hiIn.extraAI = true;
+            hiIn.extraAIMode = "enemies";
+            hiIn.dragonSoulsDrops = true;
+            Presets.apply(p, lo);
+            Presets.apply(p, hi);
+            for (java.lang.reflect.Field f : settingFields()) {
+                if (!Presets.CHALLENGE_FIELDS.contains(f.getName())) {
+                    if (!get(f, lo).equals(get(f, hi))) fail(failures, "pre-chaos", new IllegalStateException(p.id + " depende do desafio em " + f.getName()));
+                } else if (!get(f, lo).equals(get(f, loIn)) || !get(f, hi).equals(get(f, hiIn))) {
+                    fail(failures, "pre-chaos", new IllegalStateException(p.id + " escreveu o campo de desafio " + f.getName()));
+                }
+            }
+            if (lo.enemyDamageMin == hi.enemyDamageMin || lo.extraAI == hi.extraAI) fail(failures, "pre-chaos", new IllegalStateException(p.id + " igualou os desafios"));
+            // nothing is left of the strange configuration outside the challenge set: the same preset on the default gives the same thing
             SRSSettings fromDefault = new SRSSettings();
             fromDefault.seed = before.seed;
             fromDefault.excludeMobs = before.excludeMobs;
@@ -3785,6 +3838,7 @@ public final class SelfTest {
             fromDefault.spoilerLog = before.spoilerLog;
             Presets.apply(p, fromDefault);
             for (java.lang.reflect.Field f : settingFields()) {
+                if (Presets.CHALLENGE_FIELDS.contains(f.getName())) continue;
                 if (!get(f, fromDefault).equals(get(f, s))) fail(failures, "pre-chaos", new IllegalStateException(p.id + " guardou " + f.getName() + " de antes"));
             }
             if ("c2".equals(p.id)) {
@@ -3802,6 +3856,37 @@ public final class SelfTest {
                 if (!(s.drops && s.recipes && s.visuals && s.translations && s.sounds && s.projectiles && s.worldGen)
                         || !"allbiomes".equals(s.worldGenMode) || !"wordsall".equals(s.translationMode) || !"anyresize".equals(s.visualMode)) {
                     fail(failures, "pre-chaos", new IllegalStateException("c5 nao esta no maximo"));
+                }
+            }
+        }
+    }
+
+    private static void testPresetIndependent(Map<String, Integer> failures) {
+        for (int d = 0; d < Presets.difficulties().size(); d++) {
+            Presets.Preset diff = Presets.difficulties().get(d);
+            for (Presets.Preset chaos : Presets.chaos()) {
+                SRSSettings a = strangeSettings();
+                Presets.apply(diff, a);
+                Presets.apply(chaos, a);
+                SRSSettings b = strangeSettings();
+                Presets.apply(chaos, b);
+                Presets.apply(diff, b);
+                for (java.lang.reflect.Field f : settingFields()) {
+                    if (!get(f, a).equals(get(f, b))) fail(failures, "pre-independent", new IllegalStateException(diff.id + "/" + chaos.id + " depende da ordem em " + f.getName()));
+                }
+                for (SRSSettings s : new SRSSettings[]{a, b}) {
+                    Presets.Preset md = Presets.matchingDifficulty(s);
+                    Presets.Preset mc = Presets.matchingChaos(s);
+                    if (md == null || !md.id.equals(diff.id) || mc == null || !mc.id.equals(chaos.id)) {
+                        fail(failures, "pre-independent", new IllegalStateException(diff.id + "/" + chaos.id + " reconhecido como "
+                                + (mc == null ? "null" : mc.id) + "/" + (md == null ? "null" : md.id)));
+                    }
+                    for (boolean pt : new boolean[]{true, false}) {
+                        String want = chaos.name(pt) + " + " + diff.name(pt);
+                        if (!Presets.matchName(s, pt).equals(want)) {
+                            fail(failures, "pre-independent", new IllegalStateException(Presets.matchName(s, pt) + " em vez de " + want));
+                        }
+                    }
                 }
             }
         }
@@ -3856,17 +3941,16 @@ public final class SelfTest {
             Presets.apply(p, s);
             for (boolean pt : new boolean[]{true, false}) {
                 String got = Presets.matchName(s, pt);
-                // the default plus Balanced is exactly the Variation chaos, so d4 on the default carries both names
-                String want = "d4".equals(p.id) ? Presets.chaos().get(1).name(pt) + " + " + p.name(pt) : p.name(pt);
+                // a difficulty on the default keeps the Variation chaos: both names, whatever the difficulty
+                String want = Presets.chaos().get(1).name(pt) + " + " + p.name(pt);
                 if (!got.equals(want)) fail(failures, "pre-name", new IllegalStateException(p.id + ": " + got + " em vez de " + want));
             }
         }
-        Presets.Preset balanced = Presets.difficulties().get(3);
         for (Presets.Preset p : Presets.chaos()) {
             SRSSettings s = strangeSettings();
             Presets.apply(p, s);
             for (boolean pt : new boolean[]{true, false}) {
-                String want = p.name(pt) + " + " + balanced.name(pt);
+                String want = p.name(pt); // the strange settings carry a challenge that no difficulty matches, and a chaos keeps it
                 String got = Presets.matchName(s, pt);
                 if (!got.equals(want)) fail(failures, "pre-name", new IllegalStateException(p.id + ": " + got + " em vez de " + want));
             }
@@ -3880,11 +3964,11 @@ public final class SelfTest {
         if (!Presets.matchName(s, false).equals("Disorder + Relentless")) {
             fail(failures, "pre-name", new IllegalStateException("c3 + d8 (en): " + Presets.matchName(s, false)));
         }
-        // one min changed by a step: custom
+        // one min changed by a step: no difficulty matches, the untouched rest is still Variation
         SRSSettings c = new SRSSettings();
         Presets.apply(Presets.difficulties().get(4), c);
         c.enemyDamageMin += 0.1F;
-        if (!Presets.matchName(c, true).equals("Personalizada") || !Presets.matchName(c, false).equals("Custom")) {
+        if (!Presets.matchName(c, true).equals("Varia\u00e7\u00e3o") || !Presets.matchName(c, false).equals("Variation")) {
             fail(failures, "pre-name", new IllegalStateException("min alterado: " + Presets.matchName(c, true)));
         }
         // the seed is ignored by a chaos match, a changed list is not
@@ -3908,7 +3992,7 @@ public final class SelfTest {
         SRSSettings n = new SRSSettings();
         Presets.apply(Presets.difficulties().get(5), n);
         n.enemyHealthMax += 0.01F;
-        if (!Presets.matchName(n, false).equals("Arduous")) fail(failures, "pre-name", new IllegalStateException("arredondamento: " + Presets.matchName(n, false)));
+        if (!Presets.matchName(n, false).equals("Variation + Arduous")) fail(failures, "pre-name", new IllegalStateException("arredondamento: " + Presets.matchName(n, false)));
     }
 
     private static void testPresetScript(Map<String, Integer> failures) {

@@ -63,7 +63,7 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 9. **Hiper**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
 10. **Supremo**: o extremo (dano e vida até x3,0, drops de x0,2 a x0,8, preços até x3,0).
 
-**5 caos** mudam tudo (menos a seed, o spoiler e as listas de exceções) e põem o desafio no nível Equilibrado; depois dá para aplicar uma dificuldade por cima:
+**5 caos** mudam tudo (menos a seed, o spoiler e as listas de exceções) e deixam como está a dificuldade escolhida; dá para combinar um caos e uma dificuldade em qualquer ordem (um não mexe no outro, e os dois botões ficam verdes):
 
 1. **Ordem**: quase nada troca, só onde os mobs aparecem (sem chefes) e os drops por grupo.
 2. **Variação**: o padrão do mod (com o desafio Equilibrado).

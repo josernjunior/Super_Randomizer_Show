@@ -828,8 +828,8 @@ public class SRSConfigForm extends Form {
         presetButtons(Presets.difficulties());
         flow.next(6);
         sectionTitle(t("Caos", "Chaos"));
-        note(0, t("Mudam tudo, menos a seed, o spoiler e as exceções; depois dá para aplicar uma dificuldade por cima.",
-                "They change everything except the seed, the spoiler and the exceptions; a difficulty can be applied on top afterwards."));
+        note(0, t("Mudam tudo, menos a seed, o spoiler, as exceções e a dificuldade escolhida; dá para combinar um caos e uma dificuldade em qualquer ordem.",
+                "They change everything except the seed, the spoiler, the exceptions and the chosen difficulty; a chaos and a difficulty can be combined in any order."));
         presetButtons(Presets.chaos());
         flow.next(6);
         sectionTitle(t("Configurações salvas", "Saved settings"));
@@ -914,8 +914,8 @@ public class SRSConfigForm extends Form {
         pull();
         boolean pt = Lang.portuguese();
         String what = preset.chaos
-                ? t("Isto substitui quase toda a configuração (a seed, o spoiler e as exceções ficam). ",
-                "This replaces almost the whole configuration (the seed, the spoiler and the exceptions stay). ")
+                ? t("Isto substitui quase toda a configuração (a seed, o spoiler, as exceções e a dificuldade ficam). ",
+                "This replaces almost the whole configuration (the seed, the spoiler, the exceptions and the difficulty stay). ")
                 : t("Isto muda só as opções de desafio. ", "This only changes the challenge options. ");
         String message = t("Aplicar ", "Apply ") + preset.name(pt) + "? " + what + preset.summary(pt) + ".";
         ChoiceDialog dialog = choiceDialog();
