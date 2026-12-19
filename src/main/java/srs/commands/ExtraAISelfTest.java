@@ -93,6 +93,7 @@ final class ExtraAISelfTest {
             attempt(failures, "xai-warcry", () -> testWarCry(level, x, y, failures, log));
             attempt(failures, "xai-blazingtrail", () -> testBlazingTrail(level, x, y, failures, log));
             attempt(failures, "xai-npc-friendly", () -> testNpcFriendly(level, x, y, failures, log));
+            attempt(failures, "xai-npc", () -> testNpc(level, x, y, failures, log));
             attempt(failures, "xai-hook-spawn", () -> testHookSpawn(level, x, y, failures, log));
             // The snapshot is taken before any block changes, so the finally always puts back whatever was cleared
             Blocks arena = new Blocks(level, tile.x - 10, tile.y - 8, 24, 17);
@@ -832,6 +833,59 @@ final class ExtraAISelfTest {
             for (ExtraAIGroundFireEvent f : events(level, ExtraAIGroundFireEvent.class)) f.over();
             level.setObject(tx, ty, objectBefore);
             removeAll(zombie, human);
+        }
+    }
+
+    /** A human with Pebble Shower between a zombie (5 blocks) and another human (3 blocks): only ever aims at the hostile. */
+    private static void testNpc(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob npc = null;
+        Mob zombie = null;
+        Mob other = null;
+        try {
+            npc = spawn(level, "human", x, y);
+            zombie = spawn(level, "zombie", x + 160, y);
+            other = spawn(level, "human", x - 96, y);
+            ExtraAIRuntime.force(npc, "pebbleshower");
+            int otherBefore = other.getHealth();
+            boolean badTarget = false;
+            for (int t = 0; t < 200; t++) {
+                npc.serverTick();
+                State s = ExtraAIRuntime.state(npc);
+                Mob last = s == null ? null : s.lastTarget();
+                if (last != null && !last.isHostile) badTarget = true;
+            }
+            // Positive control: with the zombie as target the NPC does throw pebbles, and only at it
+            int before = ownedProjectiles(level, npc);
+            for (int t = 0; t < 70; t++) {
+                ExtraAIRuntime.tickWith(npc, zombie);
+                State s = ExtraAIRuntime.state(npc);
+                Mob last = s == null ? null : s.lastTarget();
+                if (last != null && !last.isHostile) badTarget = true;
+            }
+            int thrown = ownedProjectiles(level, npc) - before;
+            removeOwnedProjectiles(level, npc);
+            zombie.remove();
+            // Another hostile mob left on the level may be a legitimate target: a throw is only wrong without any target
+            int withoutZombie = 0;
+            int prev = 0;
+            for (int t = 0; t < 200; t++) {
+                npc.serverTick();
+                State s2 = ExtraAIRuntime.state(npc);
+                Mob l2 = s2 == null ? null : s2.lastTarget();
+                if (l2 != null && !l2.isHostile) badTarget = true;
+                int now = (int) ownedProjectileList(level, npc).stream().filter(p -> !p.removed()).count();
+                if (now > prev && l2 == null) withoutZombie += now - prev;
+                prev = now;
+            }
+            int otherLost = otherBefore - other.getHealth();
+            log.accept("IAs extras: NPC com Chuva de Pedrinhas: " + thrown + " projetil com o zombie, " + withoutZombie + " sem alvo, alvo errado " + badTarget + ", o outro human perdeu " + otherLost);
+            check(failures, !badTarget, "xai-npc: o alvo da IA do NPC nao era hostil");
+            check(failures, thrown >= 1, "xai-npc: o NPC nao atirou no zombie (" + thrown + ")");
+            check(failures, withoutZombie == 0, "xai-npc: " + withoutZombie + " projeteis sem alvo");
+            check(failures, otherLost == 0, "xai-npc: o outro human perdeu " + otherLost);
+        } finally {
+            removeOwnedProjectiles(level, npc);
+            removeAll(npc, zombie, other);
         }
     }
 
