@@ -3,11 +3,14 @@ package srs.random;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import necesse.engine.registries.ObjectRegistry;
@@ -28,7 +31,6 @@ import srs.core.Spoiler;
 public final class WorldGenPools {
 
     private static final Pattern BAD_TILE = Pattern.compile(".*(empty|void|ascended|deathsdomain|trial|incursion|debug).*");
-    private static final Pattern PROTECTED = Pattern.compile(".*(altar|pedestal|urn|portal|settlementflag|waystone|homestone|teleport).*");
     private static final Pattern CHEST = Pattern.compile(".*(chest|storagebox|crate|barrel|coffin)$");
 
     private static final Comparator<GameTile> TILE_ORDER = Comparator.comparing(GameTile::getStringID);
@@ -74,7 +76,7 @@ public final class WorldGenPools {
         for (GameObject object : ObjectRegistry.getObjects()) {
             if (object == null || object.getID() == 0) continue;
             if (object.isMultiTile() || object.toolType == ToolType.UNBREAKABLE || object.isIncursionExtractionObject
-                    || isProtectedObject(object)) continue;
+                    || isProtectedObject(object) || hasSideEffects(object)) continue;
             allObjects.add(object);
         }
         allObjects.sort(OBJECT_ORDER);
@@ -158,11 +160,69 @@ public final class WorldGenPools {
         return object == null ? null : objectCategories.get(object.getStringID());
     }
 
-    /** Ladders, entrances, exits, altars, pedestals and the like: never swapped nor drawn. */
+    /**
+     * Ladders, entrances and exits (their classes or subclasses; LadderUpObject is package-private, hence names):
+     * never swapped nor drawn, and the 8 blocks around them are cleared so the arrival is walkable.
+     */
+    private static final Set<String> ENTRANCE_CLASSES = new HashSet<>(Arrays.asList(
+            "necesse.level.gameObject.LadderDownObject", "necesse.level.gameObject.LadderUpObject",
+            "necesse.level.gameObject.DungeonEntranceObject", "necesse.level.gameObject.DungeonExitObject",
+            "necesse.level.gameObject.TempleEntranceObject", "necesse.level.gameObject.TempleExitObject",
+            "necesse.level.gameObject.TrialEntranceObject", "necesse.level.gameObject.TrialExitObject"));
+    /** Boss altars and pedestals, settlement flags and teleporters: never swapped nor drawn, no cleared ring. */
+    private static final Set<String> PROTECTED_CLASSES = new HashSet<>(Arrays.asList(
+            "necesse.level.gameObject.FallenAltarObject", "necesse.level.gameObject.TemplePedestalObject",
+            "necesse.level.gameObject.ChieftainsPedestalObject", "necesse.level.gameObject.happinessObject.SageAndGritPedestalObject",
+            "necesse.level.gameObject.AncientTotemObject", "necesse.level.gameObject.SettlementFlagObject",
+            "necesse.level.gameObject.HomestoneObject", "necesse.level.gameObject.WaystoneObject",
+            "necesse.level.gameObject.TeleportationStoneObject"));
+    /**
+     * Never drawn: their object entity reaches past their tile (banners of war/peace change mob spawns around them,
+     * and war prints a debug line every tick; the challengers banner changes settlement raids), or they spawn a boss
+     * or a mob of their own (queen spider egg, ascended pylon, mimic chest, training dummy).
+     */
+    private static final Set<String> SIDE_EFFECT_CLASSES = new HashSet<>(Arrays.asList(
+            "necesse.level.gameObject.BannerOfWarObject", "necesse.level.gameObject.BannerOfPeaceObject",
+            "necesse.level.gameObject.ChallengersBannerObject", "necesse.level.gameObject.RoyalEggObject",
+            "necesse.level.gameObject.AscendedPylonObject", "necesse.level.gameObject.container.MimicStorageBoxInventoryObject",
+            "necesse.level.gameObject.TrainingDummyObject"));
+
+    private static boolean hasClass(GameObject object, Set<String> names) {
+        for (Class<?> c = object == null ? null : object.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (names.contains(c.getName())) return true;
+        }
+        return false;
+    }
+
+    /** Class names in the lists above that don't exist in this game version (the self test reports them). */
+    public static List<String> unknownClassNames() {
+        List<String> out = new ArrayList<>();
+        Set<String> all = new java.util.TreeSet<>(ENTRANCE_CLASSES);
+        all.addAll(PROTECTED_CLASSES);
+        all.addAll(SIDE_EFFECT_CLASSES);
+        for (String name : all) {
+            try {
+                Class.forName(name, false, GameObject.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                out.add(name);
+            }
+        }
+        return out;
+    }
+
+    /** A ladder, entrance or exit: a safe point centre. */
+    public static boolean isEntrance(GameObject object) {
+        return hasClass(object, ENTRANCE_CLASSES);
+    }
+
+    /** Ladders, entrances, exits, boss altars and pedestals and the like: never swapped nor drawn. */
     public static boolean isProtectedObject(GameObject object) {
-        if (object == null) return false;
-        String cls = object.getClass().getSimpleName();
-        return cls.contains("Ladder") || cls.contains("Entrance") || cls.contains("Exit") || PROTECTED.matcher(object.getStringID()).matches();
+        return hasClass(object, ENTRANCE_CLASSES) || hasClass(object, PROTECTED_CLASSES);
+    }
+
+    /** Objects left out of the pool for their side effects (see {@link #SIDE_EFFECT_CLASSES}). */
+    public static boolean hasSideEffects(GameObject object) {
+        return hasClass(object, SIDE_EFFECT_CLASSES);
     }
 
     /** Storage the player can open: crates and the explosive barrel match the name but have no inventory. */

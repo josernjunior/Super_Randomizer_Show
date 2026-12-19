@@ -50,7 +50,7 @@ public final class WorldGenRandomizer {
 
     /** Self test only: while true, {@link #process} records what it read and kept. */
     public static volatile boolean debug;
-    /** Self test only: block -> {original tile id, original base object id}, for every region processed while {@link #debug}. */
+    /** Self test only: block -> {original tile id, then the original object id of each layer (base first)}, for every region processed while {@link #debug}. */
     public static final Map<Point, int[]> lastOriginals = Collections.synchronizedMap(new HashMap<Point, int[]>());
     /** Self test only: blocks that were safe points or preserved (left out of the decisions). */
     public static final Set<Point> lastKept = Collections.synchronizedSet(new HashSet<Point>());
@@ -206,6 +206,8 @@ public final class WorldGenRandomizer {
         // preserved: left exactly as generated; safe: walkable, original tile (never liquid), no object
         boolean[] preserved = new boolean[w * h];
         boolean[] safe = new boolean[w * h];
+        boolean record = debug;
+        int[][] debugOriginals = record ? new int[w * h][] : null;
 
         // 1. originals and preserved blocks
         for (int rx = 0; rx < w; rx++) {
@@ -218,7 +220,14 @@ public final class WorldGenRandomizer {
                 GameObject base = ObjectRegistry.getObject(objects[i]);
                 if (WorldGenPools.isProtectedObject(base)) {
                     preserved[i] = true;
-                    markSafe(safe, ox, oy, w, h, x, y);
+                    // only ladders, entrances and exits get a walkable ring; altars, pedestals, flags... are only kept
+                    if (WorldGenPools.isEntrance(base)) markSafe(safe, ox, oy, w, h, x, y);
+                }
+                if (record) {
+                    int[] orig = new int[1 + layers];
+                    orig[0] = tiles[i];
+                    for (int layer = 0; layer < layers; layer++) orig[1 + layer] = region.objectLayer.getObjectIDByRegion(layer, rx, ry);
+                    debugOriginals[i] = orig;
                 }
                 if (!total && (keepsObject(base) || isFullChest(level, base, x, y))) preserved[i] = true;
                 for (int layer = 0; layer < layers && !preserved[i]; layer++) {
@@ -320,12 +329,12 @@ public final class WorldGenRandomizer {
             }
         }
 
-        if (debug) {
+        if (record) {
             for (int rx = 0; rx < w; rx++) {
                 for (int ry = 0; ry < h; ry++) {
                     int i = rx * h + ry;
                     Point p = new Point(ox + rx, oy + ry);
-                    lastOriginals.put(p, new int[]{tiles[i], objects[i]});
+                    lastOriginals.put(p, debugOriginals[i]);
                     if (preserved[i] || safe[i]) lastKept.add(p);
                     if (preserved[i]) lastPreserved.add(p);
                 }

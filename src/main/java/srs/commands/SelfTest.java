@@ -928,6 +928,30 @@ public final class SelfTest {
         }
         if (differ > 0) fail(failures, "wg-deterministic", new IllegalStateException(differ + " de 1000 posicoes mudaram"));
 
+        // wg-protegidos: which objects are kept, which get a walkable ring and which are left out for side effects
+        List<String> unknown = WorldGenPools.unknownClassNames();
+        if (!unknown.isEmpty()) fail(failures, "wg-protegidos", new IllegalStateException("classes inexistentes: " + unknown));
+        Set<String> entrances = new TreeSet<>();
+        Set<String> protectedIDs = new TreeSet<>();
+        Set<String> sideEffects = new TreeSet<>();
+        for (GameObject o : ObjectRegistry.getObjects()) {
+            if (o == null) continue;
+            if (WorldGenPools.isEntrance(o)) entrances.add(o.getStringID());
+            else if (WorldGenPools.isProtectedObject(o)) protectedIDs.add(o.getStringID());
+            if (WorldGenPools.hasSideEffects(o)) sideEffects.add(o.getStringID());
+            if (WorldGenPools.hasSideEffects(o) && WorldGenPools.objects().contains(o)) {
+                fail(failures, "wg-protegidos", new IllegalStateException("no pool apesar dos efeitos: " + o.getStringID()));
+            }
+        }
+        for (String id : new String[]{"burnedtree", "burnedbush", "burnedtreestump", "burnedleafpile", "basaltarrowtrap",
+                "stonecandlepedestal", "snowcandlepedestal", "swampcandlepedestal", "desertcandlepedestal"}) {
+            GameObject o = ObjectRegistry.getObject(id);
+            if (o != null && o.getID() != 0 && WorldGenPools.isProtectedObject(o)) {
+                fail(failures, "wg-protegidos", new IllegalStateException("protegido por engano: " + id));
+            }
+        }
+        log.accept("Mundo: entradas com anel " + entrances + "; protegidos sem anel " + protectedIDs + "; fora do pool por efeitos " + sideEffects);
+
         // wg-chest: every chest of the pool gets an object entity with an inventory
         Set<String> noInventory = new TreeSet<>();
         for (GameObject o : WorldGenPools.objects()) {
@@ -950,9 +974,80 @@ public final class SelfTest {
         if (stats[2] + stats[3] >= 10 && (stats[2] == 0 || stats[3] == 0)) {
             fail(failures, "wg-chest", new IllegalStateException(stats[2] + " baus sorteados com itens e " + stats[3] + " vazios"));
         }
+        testRings(level, spawn, failures);
         log.accept("Mundo (" + mode + "): " + WorldGenRandomizer.processedRegions() + " regioes processadas, regiao de teste "
                 + stats[0] + " chaos e " + stats[1] + " objetos trocados (" + offsets.length + " regioes de teste, " + stats[2]
                 + " baus sorteados com itens, " + stats[3] + " vazios, " + stats[4] + " mobs, assinatura " + Integer.toHexString(stats[5]) + ")");
+    }
+
+    /**
+     * wg-anel: puts a protected object that is not an entrance (a waystone, a settlement flag...) and a ladder in a new
+     * region, processes it again, and checks that only the ladder gets a cleared walkable ring.
+     */
+    private static void testRings(Level level, Point spawn, Map<String, Integer> failures) {
+        GameObject kept = null;
+        for (String id : new String[]{"waystone", "homestone", "settlementflag", "teleportationstone"}) {
+            GameObject o = ObjectRegistry.getObject(id);
+            if (o != null && o.getID() != 0 && !o.isMultiTile() && WorldGenPools.isProtectedObject(o) && !WorldGenPools.isEntrance(o)) {
+                kept = o;
+                break;
+            }
+        }
+        GameObject ladder = ObjectRegistry.getObject("ladderdown");
+        if (kept == null || ladder == null || ladder.getID() == 0 || ladder.isMultiTile()) {
+            fail(failures, "wg-anel", new IllegalStateException("sem objeto protegido de 1 bloco ou escada para o teste"));
+            return;
+        }
+        int tx = spawn.x + 4600;
+        int ty = spawn.y + 200;
+        level.regionManager.ensureTileIsLoaded(tx, ty);
+        necesse.level.maps.regionSystem.Region region = level.regionManager.getRegionByTile(tx, ty, false);
+        int kx = region.tileXOffset + 4, ky = region.tileYOffset + 8;
+        int lx = region.tileXOffset + 11, ly = region.tileYOffset + 8;
+        level.setObject(kx, ky, kept.getID());
+        level.setObject(lx, ly, ladder.getID());
+        Set<Point> mobRings = new HashSet<>();
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs.getInRegion(region.regionX, region.regionY)) addRing(mobRings, m.getTileX(), m.getTileY());
+        }
+        WorldGenRandomizer.lastOriginals.clear();
+        WorldGenRandomizer.lastKept.clear();
+        WorldGenRandomizer.lastPreserved.clear();
+        WorldGenRandomizer.debug = true;
+        try {
+            WorldGenRandomizer.process(level, region);
+        } finally {
+            WorldGenRandomizer.debug = false;
+        }
+        try {
+            if (level.getObjectID(kx, ky) != kept.getID()) {
+                fail(failures, "wg-anel", new IllegalStateException(kept.getStringID() + " nao foi mantido"));
+            }
+            for (int x = kx - 1; x <= kx + 1; x++) {
+                for (int y = ky - 1; y <= ky + 1; y++) {
+                    Point p = new Point(x, y);
+                    if ((x != kx || y != ky) && !mobRings.contains(p) && WorldGenRandomizer.lastKept.contains(p)
+                            && !WorldGenRandomizer.lastPreserved.contains(p)) {
+                        fail(failures, "wg-anel", new IllegalStateException("anel seguro em volta de " + kept.getStringID() + " em " + x + "," + y));
+                    }
+                }
+            }
+            if (level.getObjectID(lx, ly) != ladder.getID()) {
+                fail(failures, "wg-anel", new IllegalStateException("escada nao foi mantida"));
+            }
+            for (int x = lx - 1; x <= lx + 1; x++) {
+                for (int y = ly - 1; y <= ly + 1; y++) {
+                    if (!WorldGenRandomizer.lastKept.contains(new Point(x, y))) {
+                        fail(failures, "wg-anel", new IllegalStateException("sem anel seguro em volta da escada em " + x + "," + y));
+                    }
+                }
+            }
+            String bad = unsafeAround(level, lx, ly, region, WorldGenRandomizer.lastPreserved);
+            if (bad != null) fail(failures, "wg-anel", new IllegalStateException("anel da escada: " + bad));
+        } finally {
+            level.setObject(kx, ky, 0);
+            level.setObject(lx, ly, 0);
+        }
     }
 
     /** stats: changed tiles, changed objects, drawn chests with items, empty drawn chests, mobs. */
@@ -1090,6 +1185,47 @@ public final class SelfTest {
         synchronized (level.entityManager.lock) {
             for (Mob m : level.entityManager.mobs.getInRegion(rx, ry)) mobs.add(m);
         }
+
+        // wg-kept: blocks left out of the decisions never change, except the walkable rings around the spawn,
+        // ladders/entrances/exits and the mobs (altars, pedestals, burned trees, arrow traps... get no ring); the
+        // game's own rules (water touching lava turns into rock, an object that can't stand there falls) are allowed
+        Set<Point> rings = new HashSet<>();
+        Point spawnAt = level.getWorldEntity().spawnTile;
+        if (spawnAt != null && level.getIdentifier().equals(level.getWorldEntity().spawnLevelIdentifier)) addRing(rings, spawnAt.x, spawnAt.y);
+        for (Mob m : mobs) addRing(rings, m.getTileX(), m.getTileY());
+        for (int x = x0; x < x1; x++) {
+            for (int y = y0; y < y1; y++) {
+                if (WorldGenPools.isEntrance(level.getObject(x, y))) addRing(rings, x, y);
+            }
+        }
+        int keptBad = 0;
+        String firstKept = null;
+        int rockTile = necesse.engine.registries.TileRegistry.getTileID("rocktile");
+        for (int x = x0; x < x1; x++) {
+            for (int y = y0; y < y1; y++) {
+                Point p = new Point(x, y);
+                int[] orig = WorldGenRandomizer.lastOriginals.get(p);
+                if (orig == null || !WorldGenRandomizer.lastKept.contains(p) || rings.contains(p)) continue;
+                int curTile = level.getTileID(x, y);
+                boolean changed = curTile != orig[0] && !(curTile == rockTile && touchesLava(level, x, y));
+                String what = null;
+                for (int layer = 0; layer < layers && layer + 1 < orig.length; layer++) {
+                    int curL = level.getObjectID(layer, x, y);
+                    if (curL == orig[1 + layer]) continue;
+                    if (curL == 0 && !ObjectRegistry.getObject(orig[1 + layer]).isValid(level, layer, x, y)) continue;
+                    changed = true;
+                    what = "camada " + layer + " " + ObjectRegistry.getObject(orig[1 + layer]).getStringID() + " -> " + ObjectRegistry.getObject(curL).getStringID();
+                }
+                if (changed) {
+                    keptBad++;
+                    if (firstKept == null) {
+                        firstKept = x + "," + y + ": " + (what != null ? what : "chao " + necesse.engine.registries.TileRegistry.getTile(orig[0]).getStringID()
+                                + " -> " + level.getTile(x, y).getStringID());
+                    }
+                }
+            }
+        }
+        if (keptBad > 0) fail(failures, "wg-kept", new IllegalStateException(keptBad + " blocos mantidos mudaram fora dos aneis seguros, ex. " + firstKept));
         for (Mob m : mobs) {
             String bad = unsafeAround(level, m.getTileX(), m.getTileY(), region, WorldGenRandomizer.lastPreserved);
             if (bad != null) fail(failures, "wg-safe", new IllegalStateException(m.getStringID() + " em " + m.getTileX() + "," + m.getTileY() + ": " + bad));
@@ -1142,6 +1278,12 @@ public final class SelfTest {
             }
         }
         return null;
+    }
+
+    private static void addRing(Set<Point> rings, int cx, int cy) {
+        for (int x = cx - 1; x <= cx + 1; x++) {
+            for (int y = cy - 1; y <= cy + 1; y++) rings.add(new Point(x, y));
+        }
     }
 
     private static boolean touchesLava(Level level, int x, int y) {
