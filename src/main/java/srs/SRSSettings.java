@@ -3,6 +3,7 @@ package srs;
 import necesse.engine.modLoader.ModSettings;
 import necesse.engine.save.LoadData;
 import necesse.engine.save.SaveData;
+import srs.ai.ExtraAICatalog;
 import srs.core.SRS;
 
 /**
@@ -40,6 +41,9 @@ public class SRSSettings extends ModSettings {
     public boolean mobSpawnAnimals = true;
     public String bossPool = DEFAULT_BOSS_POOL;
     public String townNPCPool = DEFAULT_TOWN_NPC_POOL;
+    public boolean extraAI = false;
+    public String extraAIMode = ExtraAICatalog.ENEMIES;
+    public String extraAIList = ExtraAICatalog.DEFAULT_LIST;
 
     // 2 - Drops
     public boolean drops = true;
@@ -230,6 +234,9 @@ public class SRSSettings extends ModSettings {
         data.addBoolean("mobSpawnTownNPCs", mobSpawnTownNPCs, "1c - NPCs de vilas e estruturas");
         data.addBoolean("mobSpawnAnimals", mobSpawnAnimals, "1d - Animais (ovelhas, vacas, porcos, galinhas, avestruzes, pinguins...) colocados na criacao do mundo");
         data.addSafeString("bossPool", bossPool, "1.2 - Chefes que podem trocar entre si, tambem nos drops (IDs separados por virgula; vazio = nao trocar chefes)");
+        data.addBoolean("extraAI", extraAI, "1.3 - IAs extras: cada tipo de mob ganha um comportamento extra sorteado pela seed");
+        data.addSafeString("extraAIMode", extraAIMode, "enemies = todos os inimigos, com chefes | noboss = inimigos sem chefes | withnpcs = inimigos e NPCs");
+        data.addSafeString("extraAIList", extraAIList, "1.3 - IAs extras que podem sair (IDs separados por virgula)");
         data.addSafeString("townNPCPool", townNPCPool, "1.1 - NPCs que podem trocar de lugar entre si (IDs separados por virgula)");
 
         data.addBoolean("drops", drops, "2 - Troca a tabela de drops entre inimigos, chefes, bichos, animais, rochas, arvores, plantas, plantacoes e paredes");
@@ -349,6 +356,12 @@ public class SRSSettings extends ModSettings {
         // Necesse 1.4 incursions summon the corrupted bosses instead: an untouched old default pool gets them too
         if (SRS.parseList(bossPool).equals(SRS.parseList(OLD_DEFAULT_BOSS_POOL))) bossPool = DEFAULT_BOSS_POOL;
         townNPCPool = data.getSafeString("townNPCPool", townNPCPool, false);
+        extraAI = data.getBoolean("extraAI", extraAI, false);
+        extraAIMode = data.getSafeString("extraAIMode", extraAIMode, false);
+        extraAIMode = extraAIMode == null ? ExtraAICatalog.ENEMIES : extraAIMode.trim().toLowerCase();
+        if (!extraAIMode.equals(ExtraAICatalog.ENEMIES) && !extraAIMode.equals(ExtraAICatalog.NOBOSS)
+                && !extraAIMode.equals(ExtraAICatalog.WITHNPCS)) extraAIMode = ExtraAICatalog.ENEMIES;
+        extraAIList = data.getSafeString("extraAIList", extraAIList, false);
 
         drops = data.getBoolean("drops", drops, false);
         dropsMode = data.getSafeString("dropsMode", dropsMode, false);

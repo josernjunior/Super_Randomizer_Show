@@ -32,6 +32,7 @@ import necesse.gfx.forms.presets.ModsForm;
 import necesse.gfx.gameFont.FontOptions;
 import necesse.gfx.ui.ButtonColor;
 import srs.SRSSettings;
+import srs.ai.ExtraAICatalog;
 import srs.core.Reflect;
 import srs.core.SRS;
 
@@ -246,6 +247,17 @@ public class SRSConfigForm extends Form {
                 "1.2 - Bosses that can swap with each other (also used by the drop swap):"));
         listChecks(2, numbered(MobChoices.bosses(edit.bossPool)), s -> s.bossPool, (s, v) -> s.bossPool = v,
                 () -> edit.mobSpawns || edit.drops && SRS.parseList(edit.dropGroups).contains("bosses"));
+        flow.next(4);
+        check(0, t("1.3 - IAs extras: dar a cada tipo de mob um comportamento extra sorteado", "1.3 - Extra AIs: give each mob type a random extra behavior"),
+                s -> s.extraAI, (s, v) -> s.extraAI = v, null);
+        Map<String, String> extraModes = new LinkedHashMap<>();
+        extraModes.put(ExtraAICatalog.ENEMIES, t("Para todos os inimigos", "For all enemies"));
+        extraModes.put(ExtraAICatalog.NOBOSS, t("Para todos exceto chefes", "For all except bosses"));
+        extraModes.put(ExtraAICatalog.WITHNPCS, t("Para todos incluindo NPCs", "For all including NPCs"));
+        dropdown(1, modeText, extraModes, s -> s.extraAIMode, (s, v) -> s.extraAIMode = v, () -> edit.extraAI);
+        listChecks(2, 3, Lang.pairs(ExtraAICatalog.ROWS), s -> s.extraAIList, (s, v) -> s.extraAIList = v, () -> edit.extraAI);
+        note(1, t("NPCs só usam a IA extra quando lutam, e contra quem eles já atacam.",
+                "NPCs only use the extra AI while fighting, against whoever they already attack."));
 
         section("2 - Drops");
         check(0, t("Trocar quem dropa o quê", "Swap who drops what"), s -> s.drops, (s, v) -> s.drops = v, null);

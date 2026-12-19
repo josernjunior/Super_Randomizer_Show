@@ -149,7 +149,9 @@ public class SRSCommand extends ModularChatCommand {
             }
             default: {
                 log.add("Super Randomizer Show - seed " + s.seed);
-                log.add(" 1 Mobs: " + onOff(s.mobSpawns) + " | 2 Drops: " + onOff(s.drops) + " (" + s.dropsMode + ": " + s.dropGroups
+                log.add(" 1 Mobs: " + onOff(s.mobSpawns) + " (1.3 IAs extras: " + onOff(s.extraAI)
+                        + (s.extraAI ? ", " + s.extraAIMode + ", " + SRS.parseList(s.extraAIList).size() + " de 25" : "") + ")"
+                        + " | 2 Drops: " + onOff(s.drops) + " (" + s.dropsMode + ": " + s.dropGroups
                         + "; qtd " + onOff(s.dropQuantities) + "; almas dos dragoes " + onOff(s.dragonSoulsDrops) + ")"
                         + " | 3 Receitas: " + onOff(s.recipes) + " (" + Math.round(s.recipesShuffleLevel * 100) + "%, pocao de ressureicao gratis "
                         + onOff(s.recipesFreeRevivalPotion) + ")"
