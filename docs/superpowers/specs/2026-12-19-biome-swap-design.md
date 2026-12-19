@@ -6,6 +6,32 @@ Os 4 modos atuais da aba 19 trocam blocos depois que o jogo gera uma area, mas o
 musica, clima). O usuario quer que o mundo pareca outro lugar: dois modos novos que trocam biomas inteiros, de modo que
 a area seja gerada pelo proprio jogo como outro bioma.
 
+## Revisao 2: `allbiomes` leve (substitui tudo abaixo que trata de identidade gravada)
+
+O usuario pediu que `allbiomes` nao mexa em musica nem mobs (outras abas ja os randomizam) e que o caminho seja o mais
+leve para o jogo rodar. Decisoes (aprovadas):
+
+- **Os blocos gravam o bioma do terreno nos dois modos** (`allbiomes` gera exatamente como `biomes`). Saem: a
+  reescrita da identidade no `biomeLayer` (na saida do `generateRegion` e antes dos presets), a regra de sempre dar
+  `desert`/`snow`/`swamp`, o circulo de 64 blocos do spawn e a restricao da floresta. Tudo isso fica garantido pelo
+  proprio terreno: os 5 existem sempre e o spawn sempre tem terreno da superficie.
+- **Seguem o terreno** (porque outras abas ja randomizam, ou para nao travar progresso): mobs e bichos (aba 1), musica
+  (aba 16), pesca (aba 18), caixas e vasos (aba 2), itens de invocar chefe, desafios do diario, missoes de pesca, colonos.
+- **Usam o bioma sorteado ("identidade")**, so em `allbiomes`:
+  - **Clima** (nenhuma outra aba mexe): a chuva desenhada por bloco (`LevelDrawUtils.addRainDrawProcesses`: `canRain`,
+    textura e cor da chuva) e o vento por bloco (`WeatherLevelLayer.tickTileEffects`: `getWindModifier`). So no
+    cliente; o clima do nivel inteiro (`Level.canRain`, tempo de chuva) fica como o jogo faz.
+  - **Salas de bau e ruinas das cavernas**, escolhidas por `level.getBiome` no centro enquanto os presets rodam
+    (`WorldEntity.runPresetGenerationInRegion`, so na geracao de uma area nova, no servidor).
+- **Sorteio da identidade livre**: um sorteio por bioma de origem, chave `worldgen-biome-identity:<origem>`, entre
+  todos os candidatos (os 5 + masmorra, templo, vila pirata e as incursoes) menos `EXCLUDED_IDENTITIES`, que passa a
+  ser decidido pelo que a identidade ainda faz (clima e salas de bau/ruinas: excecao ou sala nula). A identidade e uma
+  funcao do bioma de terreno (`identityForTerrain`), entao o cliente calcula igual ao servidor so com as settings.
+- **Desempenho**: a geracao custa o mesmo que `biomes`. O unico gancho fora da geracao e na saida de
+  `Level.getBiome(int, int)`: com `allbiomes` desligado e uma leitura de campo estatico; ligado, so troca o bioma dentro
+  de um contexto por thread (desenho da chuva, vento, presets de uma area nova) e por uma tabela por ID numerico.
+- **Mundos antigos**: areas ja geradas com a identidade gravada (versao anterior de `allbiomes`) continuam com ela.
+
 ## Decisoes do usuario
 
 - Dois modos novos no mesmo menu de modos da aba 19, junto dos 4 atuais (exclusivos entre si):
