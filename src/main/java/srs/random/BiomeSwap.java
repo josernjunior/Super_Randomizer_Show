@@ -80,15 +80,41 @@ public final class BiomeSwap {
         return out;
     }
 
-    /** biomes: same as the terrain. allbiomes: one draw per surface origin; forest (the spawn biome) only among the surface 5. */
+    /**
+     * Identities allbiomes must always hand out: boss spawn items check the recorded biome where they are used
+     * (Ancient Vulture: desert; Swamp Guardian: swamp; Queen Spider: cave + snow; Cryo Queen: deep cave + snow;
+     * Pest Warden: deep cave + swamp), so a world without one of these identities could never summon that boss.
+     */
+    public static final List<String> REQUIRED_IDENTITIES = Collections.unmodifiableList(Arrays.asList("desert", "snow", "swamp"));
+
+    /**
+     * biomes: same as the terrain. allbiomes: one draw per surface origin; forest (the spawn biome) only among the
+     * surface 5. The whole map is drawn again (attempt n > 0 adds "#n" to every key) until desert, snow and swamp are
+     * each the identity of at least one origin (about 1 attempt in 47 passes).
+     */
     public static Map<String, String> identityMap(long seed, String mode) {
         if (!WorldGenPools.ALL_BIOMES.equals(mode)) return terrainMap(seed);
+        for (int attempt = 0; ; attempt++) {
+            Map<String, String> out = drawIdentities(seed, attempt);
+            if (out.values().containsAll(REQUIRED_IDENTITIES)) return out;
+        }
+    }
+
+    /** Draws identityMap needed for this seed in allbiomes (self test). */
+    public static int identityAttempts(long seed) {
+        for (int attempt = 0; ; attempt++) {
+            if (drawIdentities(seed, attempt).values().containsAll(REQUIRED_IDENTITIES)) return attempt + 1;
+        }
+    }
+
+    private static Map<String, String> drawIdentities(long seed, int attempt) {
+        String suffix = attempt == 0 ? "" : "#" + attempt;
         Map<String, String> out = new TreeMap<>();
         for (String origin : SURFACE) {
             List<String> pool = new ArrayList<>("forest".equals(origin) ? SURFACE : ALL_CANDIDATES);
             pool.removeAll(EXCLUDED_IDENTITIES);
             Collections.sort(pool);
-            out.put(origin, pool.get(rng(seed, "worldgen-biome-identity:" + origin).nextInt(pool.size())));
+            out.put(origin, pool.get(rng(seed, "worldgen-biome-identity:" + origin + suffix).nextInt(pool.size())));
         }
         return out;
     }
@@ -191,14 +217,50 @@ public final class BiomeSwap {
     }
 
     /**
-     * Exit of generateRegion, also when it threw: turns the swap off. When the region was generated (ok) in
-     * allbiomes, every block holding a swapped terrain gets the identity of the biome it came from.
+     * Regions whose identities presetsStarting already wrote on this thread (their generateRegion is still running).
+     * The rewrite is not idempotent (an identity can be another origin's terrain), so exitGeneration skips them.
+     */
+    private static final ThreadLocal<Set<Region>> REWRITTEN = new ThreadLocal<Set<Region>>() {
+        @Override
+        protected Set<Region> initialValue() {
+            return Collections.newSetFromMap(new java.util.IdentityHashMap<Region, Boolean>());
+        }
+    };
+
+    /** Self test: called with each region whose presets are about to run during a swapped generation, after the rewrite. */
+    public static volatile java.util.function.Consumer<Region> presetProbe;
+
+    /**
+     * Enter of WorldEntity.runPresetGenerationInRegion, which SurfaceLevel/CaveLevel/DeepCaveLevel.generateRegion call
+     * in their finally, after the main loop and the biomes' terrain generation. In allbiomes the region gets its
+     * identities here, before any preset runs: cave chest rooms and ruins pick their room by level.getBiome, so they
+     * read the identity whatever order the regions are generated in (the regions a preset run generates, its
+     * generation group's or ensureRegionsAreGenerated's, each pass through here in their own generateRegion first).
+     */
+    public static void presetsStarting(Region region) {
+        if (region == null || region.manager == null) return;
+        Level level = region.manager.level;
+        if (!swaps(level) || DEPTH.get()[0] <= 0) return;
+        if (WorldGenPools.ALL_BIOMES.equals(SRS.settings().worldGenMode) && REWRITTEN.get().add(region)) rewriteIdentity(level, region);
+        java.util.function.Consumer<Region> probe = presetProbe;
+        if (probe != null) probe.accept(region);
+    }
+
+    /**
+     * Exit of generateRegion, also when it threw: turns the swap off. In allbiomes the identities are normally written
+     * before the presets (presetsStarting); a region generated (ok) that did not get them there gets them now.
      */
     public static void exitGeneration(Level level, Region region, boolean ok) {
         if (!swaps(level)) return;
         int[] depth = DEPTH.get();
         if (depth[0] > 0) depth[0]--;
-        if (!ok || region == null || !WorldGenPools.ALL_BIOMES.equals(SRS.settings().worldGenMode)) return;
+        if (region == null || REWRITTEN.get().remove(region)) return;
+        if (!ok || !WorldGenPools.ALL_BIOMES.equals(SRS.settings().worldGenMode)) return;
+        rewriteIdentity(level, region);
+    }
+
+    /** Every block holding a swapped terrain gets the identity of the biome it came from. */
+    private static void rewriteIdentity(Level level, Region region) {
         try {
             for (int x = 0; x < region.tileWidth; x++) {
                 for (int y = 0; y < region.tileHeight; y++) {

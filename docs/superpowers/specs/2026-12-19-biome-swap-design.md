@@ -68,6 +68,13 @@ a area seja gerada pelo proprio jogo como outro bioma.
     "todos" (os 5 + `dungeon`, `piratevillage`, `temple` + as 11 de incursao). `forest` sorteia so entre os 5. Fora do
     conjunto: `unknown`, `trialroom`, `deathsdomain`, `sunarena`, `moonarena`. O sorteio e livre: um bioma pode
     continuar com a propria identidade.
+  - `allbiomes` sempre da as identidades `desert`, `snow` e `swamp` (cada uma a pelo menos uma origem): o mapa inteiro
+    e sorteado de novo, com a chave `worldgen-biome-identity:<bioma de origem>#<n>` na tentativa n > 0, ate que as
+    tres aparecam (cerca de 1 tentativa em 45 passa). Motivo: os itens que invocam chefes conferem o bioma gravado no
+    bloco (`canPlace`): Ancient Vulture precisa de `DesertBiome`, Swamp Guardian de `SwampBiome`, Queen Spider de
+    caverna + `SnowBiome`, Cryo Queen de caverna profunda + `SnowBiome`, Pest Warden de caverna profunda +
+    `SwampBiome`. Com o sorteio livre, cerca de 97% dos mundos perdiam pelo menos uma das tres, e esses chefes nunca
+    poderiam ser invocados (trava de progresso). (Decisao do controlador na revisao final.)
   - A identidade depende so do bioma de origem: a mesma na superficie, na caverna e na caverna profunda abaixo.
     (Decisao do Claude.)
   - Biomas que nao funcionam como identidade saem do conjunto por uma lista fixa no codigo, decidida pelo construtor
@@ -78,7 +85,18 @@ a area seja gerada pelo proprio jogo como outro bioma.
   manda aos clientes. Nada extra alem das settings iguais, que o mod ja sincroniza.
 - **Emendas**: entre uma area velha e uma nova (terreno ou identidade diferentes), a emenda e aceita, sem tratamento.
 - **So na geracao**: a troca so vale enquanto o jogo gera uma area de `SurfaceLevel`, `CaveLevel` ou `DeepCaveLevel`
-  (classe exata), no servidor. Fora disso (planejamento, `getLazyBiomeID`, outros niveis, clientes) nada muda.
+  (classe exata), num nivel que nao e de cliente: o do servidor e tambem o `SurfaceLevel` do fundo do menu principal
+  (que nao tem cliente nem servidor). Fora disso (planejamento, `getLazyBiomeID`, outros niveis, clientes) nada muda.
+- **Identidade antes dos presets**: em `allbiomes`, a area recebe as identidades na entrada de
+  `WorldEntity.runPresetGenerationInRegion` (chamado no `finally` do `generateRegion`, depois do laco principal), antes
+  de qualquer preset rodar. As salas de bau e ruinas das cavernas escolhem a sala por `level.getBiome` no centro;
+  reescrevendo so na saida, a area atual ainda tinha o terreno e as vizinhas geradas antes ja tinham a identidade, e a
+  sala dependia da ordem de exploracao. As areas que um preset gera (grupo de geracao, `ensureRegionsAreGenerated`)
+  passam pelo proprio `generateRegion`, e portanto por essa entrada, antes de o preset le-las.
+- **Limites de `allbiomes`**: o que depende do bioma gravado pode ficar indisponivel quando nenhuma area tem aquela
+  identidade: desafios do diario (matar zumbis na superficie da floresta), missoes de pesca do pescador, colonos que
+  so aparecem num bioma, a fonte do oasis dos cavelings. Os chefes de deserto, neve e pantano ficam garantidos pela
+  regra acima.
 - Determinismo: tudo vem da seed e de IDs de string, nunca de IDs numericos (o mapeamento por ID numerico so guarda o
   resultado). Mesma seed, mesma troca, em qualquer maquina.
 - Desligado (`worldGen` false) ou num modo de blocos: o jogo gera como sempre.
@@ -94,11 +112,12 @@ a area seja gerada pelo proprio jogo como outro bioma.
 
 ## Testes (`srs test`)
 
-- Pura: a troca dos 5 e uma bijecao sem ponto fixo (varias seeds); a identidade em `allbiomes` vem do conjunto; `forest` sempre vira um dos 5;
+- Pura: a troca dos 5 e uma bijecao sem ponto fixo (varias seeds); a identidade em `allbiomes` vem do conjunto e sempre inclui `desert`, `snow` e `swamp`; `forest` sempre vira um dos 5;
   mesma seed, mesmo resultado.
 - Geracao: com um modo de bioma, gerar areas novas e conferir que o bioma gravado em cada bloco e o mapeado do original
   (`getExpensiveBiomeID` sem a troca) e que o chao bate com o bioma do terreno (ex.: area de floresta que virou deserto
-  tem areia); cavernas abaixo tambem.
+  tem areia); cavernas e uma caverna profunda abaixo tambem; o bioma gravado ja e a identidade quando os presets da
+  area comecam (`wgb-presets`).
 - Fora da geracao: `getLazyBiomeID` e o spawn do mundo continuam os do jogo.
 - Desligado/modo de blocos: nada trocado.
 - Mobs: um mob sorteado da tabela de uma area trocada vem da tabela do bioma de identidade; em `allbiomes`, um sorteio
