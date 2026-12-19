@@ -211,6 +211,7 @@ public class SRSSettings extends ModSettings {
     // 19 - World generation
     public boolean worldGen = false;
     public boolean worldGenDungeons = false;
+    public boolean worldGenIncursions = false;
     public String worldGenMode = "respectful";
     public float worldGenDensity = 0.3F;
 
@@ -326,6 +327,7 @@ public class SRSSettings extends ModSettings {
 
         data.addBoolean("worldGen", worldGen, "19 - Mundo: randomiza a geracao das areas novas da superficie e das cavernas");
         data.addBoolean("worldGenDungeons", worldGenDungeons, "19 - Mundo: tambem sorteia a Dungeon e o Templo novos (mesmo modo e densidade; arenas dos chefes ficam como estao)");
+        data.addBoolean("worldGenIncursions", worldGenIncursions, "19 - Mundo: tambem sorteia as incursoes novas (mesmo modo e densidade; minerios da extracao e arena do chefe ficam; Lua e Sol ficam como estao)");
         data.addSafeString("worldGenMode", worldGenMode, "total = caos total, apaga cavernas, baus e vilas; escadas e entradas ficam |respectful = caos respeitoso, mantem o desenho do mundo | category = cada bloco vira outro da mesma categoria | walls = so paredes e rochas");
         data.addFloat("worldGenDensity", worldGenDensity, "19 - Mundo, so no caos total: chance de cada bloco ter um objeto (0.0 a 0.9)");
 
@@ -463,6 +465,7 @@ public class SRSSettings extends ModSettings {
 
         worldGen = data.getBoolean("worldGen", worldGen, false);
         worldGenDungeons = data.getBoolean("worldGenDungeons", worldGenDungeons, false);
+        worldGenIncursions = data.getBoolean("worldGenIncursions", worldGenIncursions, false);
         worldGenMode = data.getSafeString("worldGenMode", worldGenMode, false);
         if (!"total".equals(worldGenMode) && !"respectful".equals(worldGenMode)
                 && !"category".equals(worldGenMode) && !"walls".equals(worldGenMode)) {

@@ -56,6 +56,10 @@ public final class WorldGenPools {
         return active() && SRS.settings().worldGenDungeons;
     }
 
+    public static boolean incursionsActive() {
+        return active() && SRS.settings().worldGenIncursions;
+    }
+
     public static void build() {
         tilesByCategory.clear();
         objectsByCategory.clear();
@@ -118,6 +122,7 @@ public final class WorldGenPools {
     private static void writeSpoiler(TreeMap<String, LootTable> loot) {
         List<String> out = Spoiler.section("19 - Mundo (modo " + SRS.settings().worldGenMode + ")");
         out.add("Dungeon e Templo: " + (SRS.settings().worldGenDungeons ? "sim" : "nao"));
+        out.add("Incursoes: " + (SRS.settings().worldGenIncursions ? "sim" : "nao"));
         if ("total".equalsIgnoreCase(SRS.settings().worldGenMode)) out.add("Densidade de objetos: " + SRS.settings().worldGenDensity);
         out.add(tiles.size() + " chaos: " + counts(tilesByCategory));
         out.add(objects.size() + " objetos: " + counts(objectsByCategory));
