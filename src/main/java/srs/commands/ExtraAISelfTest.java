@@ -12,10 +12,15 @@ import necesse.engine.network.server.Server;
 import necesse.engine.registries.BuffRegistry;
 import necesse.engine.registries.DamageTypeRegistry;
 import necesse.engine.registries.MobRegistry;
+import necesse.engine.registries.ObjectLayerRegistry;
+import necesse.engine.registries.ObjectRegistry;
+import necesse.engine.registries.TileRegistry;
 import necesse.entity.mobs.GameDamage;
 import necesse.entity.mobs.Mob;
 import necesse.entity.mobs.MobWasHitEvent;
 import necesse.entity.mobs.buffs.staticBuffs.Buff;
+import necesse.entity.mobs.mobMovement.MobMovement;
+import necesse.entity.mobs.mobMovement.MobMovementLevelPos;
 import necesse.level.maps.Level;
 import java.awt.Point;
 import srs.ai.ExtraAIAssign;
@@ -23,6 +28,7 @@ import srs.ai.ExtraAIBuffs;
 import srs.ai.ExtraAICatalog;
 import srs.ai.ExtraAIGroundFireEvent;
 import srs.ai.ExtraAIRuntime;
+import srs.ai.Moves;
 import srs.ai.State;
 import srs.core.SRS;
 import srs.core.MobPools;
@@ -88,6 +94,25 @@ final class ExtraAISelfTest {
             attempt(failures, "xai-blazingtrail", () -> testBlazingTrail(level, x, y, failures, log));
             attempt(failures, "xai-npc-friendly", () -> testNpcFriendly(level, x, y, failures, log));
             attempt(failures, "xai-hook-spawn", () -> testHookSpawn(level, x, y, failures, log));
+            Blocks arena = null;
+            try {
+                arena = clearArena(level, tile, log);
+                attempt(failures, "xai-quantumhopper", () -> testQuantumHopper(level, x, y, failures, log));
+                attempt(failures, "xai-runawaybull", () -> testRunawayBull(level, x, y, failures, log));
+                attempt(failures, "xai-strategiccoward", () -> testStrategicCoward(level, x, y, failures, log));
+                attempt(failures, "xai-livingboomerang", () -> testLivingBoomerang(level, x, y, failures, log));
+                attempt(failures, "xai-slipperydancer", () -> testSlipperyDancer(level, x, y, failures, log));
+                attempt(failures, "xai-zigzag", () -> testZigzag(level, x, y, failures, log));
+                attempt(failures, "xai-steadyorbit", () -> testOrbit(level, x, y, "steadyorbit", failures, log));
+                attempt(failures, "xai-spiralorbit", () -> testOrbit(level, x, y, "spiralorbit", failures, log));
+                attempt(failures, "xai-brainsucker", () -> testBrainSucker(level, x, y, failures, log));
+                attempt(failures, "xai-hitandrun", () -> testHitAndRun(level, x, y, failures, log));
+                attempt(failures, "xai-safe-move", () -> testSafeMove(level, tile, x, y, failures, log));
+                attempt(failures, "xai-npc-idle", () -> testNpcIdle(level, x, y, failures, log));
+                attempt(failures, "xai-target-gone", () -> testTargetGone(level, x, y, failures, log));
+            } finally {
+                if (arena != null) arena.restore(level);
+            }
         } finally {
             ExtraAIRuntime.testThrow = false;
             ExtraAIRuntime.clearForced();
@@ -872,6 +897,556 @@ final class ExtraAISelfTest {
         }
         check(failures, false, "xai-hook-spawn: nenhum mob de teste mirou o human");
     }
+
+    // ===== Task 5: movement =====
+
+    /** Tiles and objects (every layer, with rotation) of a rectangle of blocks, to put back after a test changed them. */
+    private static final class Blocks {
+        final int x0;
+        final int y0;
+        final int w;
+        final int h;
+        final int layers;
+        final int[] tiles;
+        final int[] objects;
+        final byte[] rotations;
+
+        Blocks(Level level, int x0, int y0, int w, int h) {
+            this.x0 = x0;
+            this.y0 = y0;
+            this.w = w;
+            this.h = h;
+            this.layers = ObjectLayerRegistry.getTotalLayers();
+            tiles = new int[w * h];
+            objects = new int[w * h * layers];
+            rotations = new byte[w * h * layers];
+            for (int i = 0; i < w * h; i++) {
+                int bx = x0 + i % w;
+                int by = y0 + i / w;
+                tiles[i] = level.getTileID(bx, by);
+                for (int layer = 0; layer < layers; layer++) {
+                    objects[i * layers + layer] = level.objectLayer.getObjectID(layer, bx, by);
+                    rotations[i * layers + layer] = level.objectLayer.getObjectRotation(layer, bx, by);
+                }
+            }
+        }
+
+        void restore(Level level) {
+            for (int i = 0; i < w * h; i++) {
+                int bx = x0 + i % w;
+                int by = y0 + i / w;
+                if (level.getTileID(bx, by) != tiles[i]) level.setTile(bx, by, tiles[i]);
+                for (int layer = 0; layer < layers; layer++) {
+                    if (level.objectLayer.getObjectID(layer, bx, by) != objects[i * layers + layer]) {
+                        level.objectLayer.setObject(layer, bx, by, objects[i * layers + layer]);
+                    }
+                    level.objectLayer.setObjectRotation(layer, bx, by, rotations[i * layers + layer]);
+                }
+            }
+        }
+    }
+
+    /** Sets the block's tile (if not -1) and its object on layer 0, with no object on the other layers. */
+    private static void put(Level level, int bx, int by, int tile, int object) {
+        if (tile >= 0) level.setTile(bx, by, tile);
+        for (int layer = 0; layer < ObjectLayerRegistry.getTotalLayers(); layer++) level.objectLayer.setObject(layer, bx, by, layer == 0 ? object : 0);
+    }
+
+    /**
+     * Clears the blocks around the spawn the movement tests use (objects off, liquid turned into grass), so the
+     * destinations they check are free whatever the world generated there. Blocks with an object entity (a chest) are
+     * left alone. Returns the blocks as they were.
+     */
+    private static Blocks clearArena(Level level, Point tile, Consumer<String> log) {
+        Blocks before = new Blocks(level, tile.x - 10, tile.y - 8, 24, 17);
+        int grass = TileRegistry.getTileID("grasstile");
+        int kept = 0;
+        for (int bx = before.x0; bx < before.x0 + before.w; bx++) {
+            for (int by = before.y0; by < before.y0 + before.h; by++) {
+                if (level.entityManager.getObjectEntity(bx, by) != null) {
+                    kept++;
+                    continue;
+                }
+                put(level, bx, by, level.isLiquidTile(bx, by) ? grass : -1, 0);
+            }
+        }
+        log.accept("IAs extras: area dos testes de movimento limpa (" + before.w + "x" + before.h + ", " + kept + " blocos com entidade mantidos)");
+        return before;
+    }
+
+    /** A movement the extra AI never sets, standing for what the original AI set this tick. */
+    private static MobMovementLevelPos original(Mob mob) {
+        MobMovementLevelPos m = new MobMovementLevelPos(mob.x + 0.5F, mob.y + 0.5F);
+        mob.setMovement(m);
+        return m;
+    }
+
+    /** One AI tick after the "original AI" set its movement; returns the destination the extra AI overlaid, or null. */
+    private static MobMovementLevelPos step(Mob mob, Mob target) {
+        MobMovementLevelPos before = original(mob);
+        ExtraAIRuntime.tickWith(mob, target);
+        MobMovement now = mob.getCurrentMovement();
+        return now instanceof MobMovementLevelPos && now != before ? (MobMovementLevelPos) now : null;
+    }
+
+    private static float dist(float x0, float y0, float x1, float y1) {
+        return (float) Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+    }
+
+    /** How far (px) the point goes along the line from (sx, sy) toward the target. */
+    private static float along(float sx, float sy, Mob target, float px, float py) {
+        float d = dist(sx, sy, target.x, target.y);
+        return ((px - sx) * (target.x - sx) + (py - sy) * (target.y - sy)) / d;
+    }
+
+    /** The side (-1, 0, 1) of the point relative to the line from (sx, sy) to the target. */
+    private static int sideOf(float sx, float sy, Mob target, float px, float py) {
+        float cross = (target.x - sx) * (py - sy) - (target.y - sy) * (px - sx);
+        return cross > 0.5F ? 1 : cross < -0.5F ? -1 : 0;
+    }
+
+    private static String pos(MobMovementLevelPos d) {
+        return d == null ? "nenhum" : "(" + Math.round(d.levelX) + ", " + Math.round(d.levelY) + ")";
+    }
+
+    private static void testQuantumHopper(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(zombie, "quantumhopper");
+            float startSide = zombie.x - human.x;
+            for (int t = 0; t < 120; t++) ExtraAIRuntime.tickWith(zombie, human);
+            float d = zombie.getDistance(human);
+            boolean opposite = (zombie.x - human.x) * startSide < 0;
+            boolean free = Moves.free(zombie, zombie.x, zombie.y);
+            log.accept("IAs extras: Saltitante Quantico em 120 ticks: a " + Math.round(d) + " px do alvo, " + (opposite ? "do outro lado" : "do MESMO lado")
+                    + ", livre " + free);
+            check(failures, d <= 64 && opposite && free, "xai-quantumhopper: a " + d + " px, outro lado " + opposite + ", livre " + free);
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testRunawayBull(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(zombie, "runawaybull");
+            MobMovementLevelPos first = step(zombie, human);
+            boolean dash = has(zombie, ExtraAIBuffs.DASH);
+            float beyond = first == null ? 0 : along(x, y, human, first.levelX, first.levelY);
+            int charging = first == null ? 0 : 1;
+            for (int t = 1; t < 20; t++) {
+                if (step(zombie, human) != null) charging++;
+            }
+            boolean dashAfter = has(zombie, ExtraAIBuffs.DASH);
+            log.accept("IAs extras: Touro Desgovernado: destino " + pos(first) + " " + Math.round(beyond) + " px na linha (alvo a 96), DASH " + dash + ", "
+                    + charging + " ticks de investida, DASH depois " + dashAfter);
+            check(failures, dash, "xai-runawaybull: sem DASH na investida");
+            check(failures, first != null && beyond >= 96 + 64, "xai-runawaybull: destino " + pos(first) + " nao passa do alvo (" + beyond + " px)");
+            check(failures, charging == 12, "xai-runawaybull: " + charging + " ticks de investida, esperado 12");
+            check(failures, !dashAfter, "xai-runawaybull: DASH ficou depois da investida");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testStrategicCoward(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(zombie, "strategiccoward");
+            MobMovementLevelPos healthy = step(zombie, human);
+            int max = zombie.getMaxHealth();
+            zombie.setHealth(Math.max(1, Math.round(max * 0.2F)));
+            int before = zombie.getHealth();
+            int away = 0;
+            for (int t = 0; t < 80; t++) {
+                MobMovementLevelPos d = step(zombie, human);
+                if (d != null && dist(d.levelX, d.levelY, human.x, human.y) > zombie.getDistance(human) + 64) away++;
+            }
+            MobMovementLevelPos after = step(zombie, human);
+            int gained = zombie.getHealth() - before;
+            int expected = Math.round(0.08F * max);
+            log.accept("IAs extras: Covarde Estrategico: com vida cheia destino " + pos(healthy) + ", a 20% " + away + " de 80 ticks fugindo, vida +"
+                    + gained + " (esperado +" + expected + "), depois destino " + pos(after));
+            check(failures, healthy == null, "xai-strategiccoward: fugiu com vida cheia");
+            check(failures, away == 80, "xai-strategiccoward: " + away + " de 80 ticks fugindo");
+            check(failures, Math.abs(gained - expected) <= 1, "xai-strategiccoward: vida +" + gained + ", esperado +" + expected);
+            check(failures, after == null, "xai-strategiccoward: ainda fugindo depois de 80 ticks");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testLivingBoomerang(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(zombie, "livingboomerang");
+            List<MobMovementLevelPos> dests = new ArrayList<MobMovementLevelPos>();
+            boolean dashOut = false;
+            boolean dashBack = false;
+            for (int t = 0; t < 70; t++) {
+                MobMovementLevelPos d = step(zombie, human);
+                dests.add(d);
+                if (t == 0) dashOut = has(zombie, ExtraAIBuffs.DASH);
+                if (t == 30) dashBack = has(zombie, ExtraAIBuffs.DASH);
+            }
+            MobMovementLevelPos out = dests.get(0);
+            float beyond = out == null ? 0 : along(x, y, human, out.levelX, out.levelY);
+            int outTicks = 0;
+            while (outTicks < dests.size() && out != null && dests.get(outTicks) != null && dests.get(outTicks).equals(out)) outTicks++;
+            int backTicks = 0;
+            while (outTicks + backTicks < dests.size() && dests.get(outTicks + backTicks) != null) backTicks++;
+            int overlaid = 0;
+            for (int i = outTicks + backTicks; i < dests.size(); i++) if (dests.get(i) != null) overlaid++;
+            log.accept("IAs extras: Bumerangue Vivo: ida para " + pos(out) + " (" + Math.round(beyond) + " px na linha, alvo a 96) por " + outTicks
+                    + " ticks, DASH " + dashOut + ", volta por " + backTicks + " ticks (DASH " + dashBack + ", ultimo destino "
+                    + pos(backTicks > 0 ? dests.get(outTicks + backTicks - 1) : null) + "), " + overlaid + " sobreposicoes depois");
+            check(failures, out != null && beyond >= 96 + 64, "xai-livingboomerang: a ida " + pos(out) + " nao passa do alvo");
+            check(failures, dashOut, "xai-livingboomerang: sem DASH na ida");
+            check(failures, outTicks == 30, "xai-livingboomerang: ida por " + outTicks + " ticks (o mob nao anda no teste), esperado 30");
+            check(failures, backTicks == 20, "xai-livingboomerang: volta por " + backTicks + " ticks, esperado 20");
+            check(failures, !dashBack, "xai-livingboomerang: DASH na volta");
+            check(failures, overlaid == 0, "xai-livingboomerang: " + overlaid + " sobreposicoes depois da volta");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testSlipperyDancer(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(zombie, "slipperydancer");
+            hit(zombie, human, 1);
+            float moved = zombie.getDistance(x, y);
+            boolean free = Moves.free(zombie, zombie.x, zombie.y);
+            float sideways = Math.abs(zombie.y - y);
+            hit(zombie, human, 1);
+            float again = dist(x, y, zombie.x, zombie.y);
+            log.accept("IAs extras: Dancarino Esquivo: pulou " + Math.round(moved) + " px (" + Math.round(sideways) + " para o lado), livre " + free
+                    + "; segundo acerto na recarga: a " + Math.round(again) + " px do inicio");
+            check(failures, moved >= 40 && moved <= 56 && free, "xai-slipperydancer: pulou " + moved + " px, livre " + free);
+            check(failures, sideways >= 40, "xai-slipperydancer: so " + sideways + " px para o lado");
+            check(failures, Math.abs(again - moved) < 0.5F, "xai-slipperydancer: pulou de novo na recarga");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testZigzag(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 200, y);
+            ExtraAIRuntime.force(zombie, "zigzag");
+            StringBuilder sides = new StringBuilder();
+            int changes = 0;
+            int firstChange = -1;
+            int last = 0;
+            int missing = 0;
+            for (int t = 0; t < 20; t++) {
+                MobMovementLevelPos d = step(zombie, human);
+                int side = d == null ? 0 : sideOf(zombie.x, zombie.y, human, d.levelX, d.levelY);
+                if (side == 0) missing++;
+                sides.append(side > 0 ? '+' : side < 0 ? '-' : '0');
+                if (t > 0 && side != last) {
+                    changes++;
+                    if (firstChange < 0) firstChange = t;
+                }
+                last = side;
+            }
+            log.accept("IAs extras: Zigue-Zague, lados em 20 ticks: " + sides);
+            check(failures, missing == 0, "xai-zigzag: " + missing + " ticks sem destino de lado");
+            check(failures, changes == 1 && firstChange == 10, "xai-zigzag: lados " + sides + ", esperado 10 de um e 10 do outro");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testOrbit(Level level, float x, float y, String ai, Map<String, Integer> failures, Consumer<String> log) {
+        boolean spiral = "spiralorbit".equals(ai);
+        int orbit = spiral ? 100 : 80;
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 160, y);
+            ExtraAIRuntime.force(zombie, ai);
+            float first = -1;
+            float lastRadius = -1;
+            float worst = 0;
+            int missing = 0;
+            int rising = 0;
+            for (int t = 0; t < orbit; t++) {
+                MobMovementLevelPos d = step(zombie, human);
+                if (d == null) {
+                    missing++;
+                    continue;
+                }
+                float r = dist(d.levelX, d.levelY, human.x, human.y);
+                if (first < 0) first = r;
+                if (spiral) {
+                    if (lastRadius >= 0 && r > lastRadius + 0.5F) rising++;
+                } else {
+                    worst = Math.max(worst, Math.abs(r - 128));
+                }
+                lastRadius = r;
+            }
+            int overlaid = 0;
+            for (int t = 0; t < 60; t++) if (step(zombie, human) != null) overlaid++;
+            MobMovementLevelPos again = step(zombie, human);
+            log.accept("IAs extras: " + ai + ": " + (orbit - missing) + " de " + orbit + " ticks orbitando, raio " + Math.round(first) + " -> "
+                    + Math.round(lastRadius) + (spiral ? ", " + rising + " subidas" : ", maior erro " + worst) + "; " + overlaid
+                    + " sobreposicoes nos 60 ticks seguintes, depois " + (again != null ? "orbita de novo" : "NAO orbita"));
+            check(failures, missing == 0, "xai-" + ai + ": " + missing + " ticks sem destino na orbita");
+            if (spiral) {
+                check(failures, Math.abs(first - 192) <= 8 && Math.abs(lastRadius - 32) <= 8 && rising == 0,
+                        "xai-spiralorbit: raio " + first + " -> " + lastRadius + ", " + rising + " subidas");
+            } else {
+                check(failures, worst <= 8, "xai-steadyorbit: raio fora de 128 +-8 (" + worst + ")");
+            }
+            check(failures, overlaid == 0, "xai-" + ai + ": " + overlaid + " sobreposicoes na pausa");
+            check(failures, again != null, "xai-" + ai + ": nao voltou a orbitar depois da pausa");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testBrainSucker(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 40, y);
+            ExtraAIRuntime.force(zombie, "brainsucker");
+            int before = human.getHealth();
+            int followed = 0;
+            for (int t = 1; t <= 80; t++) {
+                // The target moves; the mob follows it
+                human.setPos(x + 40 + ((t + 1) % 2) * 16, y, true);
+                ExtraAIRuntime.tickWith(zombie, human);
+                if (Math.abs(zombie.x - human.x) <= 8 && Math.abs(zombie.y - human.y) <= 8) followed++;
+            }
+            boolean slowed = has(human, BuffRegistry.Debuffs.GENERIC_ICE_SLOW);
+            int lost = before - human.getHealth();
+            human.setPos(x + 40 + 64, y, true);
+            ExtraAIRuntime.tickWith(zombie, human);
+            State s = ExtraAIRuntime.state(zombie);
+            boolean released = s != null && !s.isAttached() && zombie.getDistance(human) > 8;
+            boolean free = Moves.free(zombie, zombie.x, zombie.y);
+            removeAll(zombie, human);
+
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 40, y);
+            ExtraAIRuntime.force(zombie, "brainsucker");
+            ExtraAIRuntime.tickWith(zombie, human);
+            s = ExtraAIRuntime.state(zombie);
+            boolean attached = s != null && s.isAttached();
+            hit(zombie, human, (float) Math.ceil(0.2F * zombie.getMaxHealth()) + 1);
+            boolean hitReleased = s != null && !s.isAttached();
+            log.accept("IAs extras: Sugador de Cerebros: grudado " + followed + " de 80 ticks, o alvo perdeu " + lost + ", lento " + slowed + ", tick 81 "
+                    + (released ? "soltou" : "NAO soltou") + " (livre " + free + "); outro grudou " + attached + ", acerto de 20% "
+                    + (hitReleased ? "soltou" : "NAO soltou"));
+            check(failures, followed == 80, "xai-brainsucker: grudado " + followed + " de 80 ticks");
+            check(failures, lost > 0, "xai-brainsucker: o alvo nao perdeu vida");
+            check(failures, slowed, "xai-brainsucker: o alvo nao ficou lento");
+            check(failures, released && free, "xai-brainsucker: no tick 81 soltou " + released + ", livre " + free);
+            check(failures, attached && hitReleased, "xai-brainsucker: grudou " + attached + ", acerto de 20% soltou " + hitReleased);
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    private static void testHitAndRun(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(zombie, "hitandrun");
+            MobMovementLevelPos idle = step(zombie, human);
+            hit(human, zombie, 1);
+            int away = 0;
+            for (int t = 0; t < 40; t++) {
+                MobMovementLevelPos d = step(zombie, human);
+                if (d != null && dist(d.levelX, d.levelY, human.x, human.y) > 128) away++;
+            }
+            MobMovementLevelPos after = step(zombie, human);
+            log.accept("IAs extras: Bate e Corre: antes do acerto destino " + pos(idle) + ", " + away + " de 40 ticks fugindo, depois " + pos(after));
+            check(failures, idle == null, "xai-hitandrun: fugiu sem acertar");
+            check(failures, away == 40, "xai-hitandrun: " + away + " de 40 ticks fugindo");
+            check(failures, after == null, "xai-hitandrun: ainda fugindo depois de 40 ticks");
+        } finally {
+            removeAll(zombie, human);
+        }
+    }
+
+    /**
+     * Walls, then water, on the blocks behind the target and on the mob's sides: the Quantum Hopper and the Slippery
+     * Dancer have nowhere to go and stay where they are (never ending up where they don't fit).
+     */
+    private static void testSafeMove(Level level, Point tile, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Blocks saved = new Blocks(level, tile.x - 2, tile.y - 3, 10, 7);
+        int wall = ObjectRegistry.getObjectID("stonewall");
+        int water = TileRegistry.getTileID("watertile");
+        try {
+            for (int pass = 0; pass < 2; pass++) {
+                String what = pass == 0 ? "parede" : "agua";
+                List<Point> blocked = new ArrayList<Point>();
+                for (int bx = tile.x + 4; bx <= tile.x + 6; bx++) for (int by = tile.y - 1; by <= tile.y + 1; by++) blocked.add(new Point(bx, by));
+                for (int bx = tile.x - 1; bx <= tile.x + 1; bx++) {
+                    for (int by : new int[]{tile.y - 2, tile.y - 1, tile.y + 1, tile.y + 2}) blocked.add(new Point(bx, by));
+                }
+                for (Point p : blocked) put(level, p.x, p.y, pass == 0 ? -1 : water, pass == 0 ? wall : 0);
+                for (String ai : new String[]{"quantumhopper", "slipperydancer"}) {
+                    Mob zombie = null;
+                    Mob human = null;
+                    try {
+                        zombie = spawn(level, "zombie", x, y);
+                        human = spawn(level, "human", x + 96, y);
+                        boolean startFree = Moves.free(zombie, x, y);
+                        ExtraAIRuntime.force(zombie, ai);
+                        if ("quantumhopper".equals(ai)) {
+                            for (int t = 0; t < 60; t++) ExtraAIRuntime.tickWith(zombie, human);
+                        } else {
+                            hit(zombie, human, 1);
+                        }
+                        float moved = zombie.getDistance(x, y);
+                        boolean free = Moves.free(zombie, zombie.x, zombie.y);
+                        log.accept("IAs extras: " + ai + " com " + what + " atras do alvo e dos lados: moveu " + Math.round(moved) + " px, livre " + free
+                                + " (no inicio " + startFree + ")");
+                        check(failures, startFree, "xai-safe-move: " + ai + " com " + what + ": o mob ja comecou preso");
+                        check(failures, moved < 1 && free, "xai-safe-move: " + ai + " com " + what + " moveu " + moved + " px, livre " + free);
+                    } finally {
+                        removeAll(zombie, human);
+                    }
+                }
+                saved.restore(level);
+            }
+        } finally {
+            saved.restore(level);
+        }
+    }
+
+    private static Buff[] modBuffs() {
+        return new Buff[]{ExtraAIBuffs.DASH, ExtraAIBuffs.HASTE, ExtraAIBuffs.LAST_GASP, ExtraAIBuffs.WAR_CRY, ExtraAIBuffs.SHY};
+    }
+
+    private static List<String> movementAIs() {
+        List<String> out = new ArrayList<String>();
+        for (String id : ExtraAICatalog.IDS) if (ExtraAICatalog.MOVEMENT.contains(id)) out.add(id);
+        return out;
+    }
+
+    /** A town NPC with each movement AI and no combat target: 200 ticks change nothing. */
+    private static void testNpcIdle(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        int changed = 0;
+        for (String ai : movementAIs()) {
+            Mob npc = null;
+            try {
+                npc = spawn(level, "human", x, y);
+                ExtraAIRuntime.force(npc, ai);
+                MobMovementLevelPos movement = original(npc);
+                float px = npc.x;
+                float py = npc.y;
+                long projectiles = level.entityManager.projectiles.stream().count();
+                long events = level.entityManager.events.stream().count();
+                for (int t = 0; t < 200; t++) ExtraAIRuntime.tickWith(npc, null);
+                List<String> buffs = new ArrayList<String>();
+                for (Buff b : modBuffs()) if (has(npc, b)) buffs.add(b.getStringID());
+                boolean same = npc.x == px && npc.y == py && npc.getCurrentMovement() == movement;
+                boolean created = level.entityManager.projectiles.stream().count() != projectiles || level.entityManager.events.stream().count() != events;
+                State s = ExtraAIRuntime.state(npc);
+                boolean ok = same && buffs.isEmpty() && !created && s != null && !s.disabled;
+                if (!ok) {
+                    changed++;
+                    log.accept("IAs extras: NPC parado com " + ai + ": posicao/movimento iguais " + same + ", buffs " + buffs + ", criou algo " + created);
+                }
+                check(failures, ok, "xai-npc-idle: " + ai + " mudou o NPC sem combate (igual " + same + ", buffs " + buffs + ", criou " + created + ")");
+            } finally {
+                removeAll(npc);
+            }
+        }
+        log.accept("IAs extras: NPC sem combate com cada IA de movimento por 200 ticks: " + changed + " mudaram");
+    }
+
+    /** Each movement AI with its effect started, then the target removed: the effect ends, nothing throws, the mob fits. */
+    private static void testTargetGone(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        int wall = ObjectRegistry.getObjectID("stonewall");
+        StringBuilder summary = new StringBuilder();
+        for (String ai : movementAIs()) {
+            Mob mob = null;
+            Mob target = null;
+            Blocks walled = null;
+            try {
+                float distance = "brainsucker".equals(ai) ? 40 : "zigzag".equals(ai) ? 200 : ai.endsWith("orbit") ? 160 : 96;
+                mob = spawn(level, "zombie", x, y);
+                target = spawn(level, "human", x + distance, y);
+                ExtraAIRuntime.force(mob, ai);
+                if ("slipperydancer".equals(ai)) {
+                    hit(mob, target, 1);
+                } else {
+                    if ("hitandrun".equals(ai)) hit(target, mob, 1);
+                    if ("strategiccoward".equals(ai)) mob.setHealth(Math.max(1, Math.round(mob.getMaxHealth() * 0.2F)));
+                    ExtraAIRuntime.tickWith(mob, target);
+                }
+                State s = ExtraAIRuntime.state(mob);
+                boolean attached = s != null && s.isAttached();
+                if ("brainsucker".equals(ai)) {
+                    // A wall where the attached mob is: letting go there would leave it stuck
+                    int bx = mob.getTileX();
+                    int by = mob.getTileY();
+                    walled = new Blocks(level, bx, by, 1, 1);
+                    put(level, bx, by, -1, wall);
+                }
+                target.remove();
+                MobMovementLevelPos movement = original(mob);
+                boolean escaped = false;
+                for (int t = 0; t < 40; t++) {
+                    try {
+                        ExtraAIRuntime.tickWith(mob, null);
+                    } catch (Throwable e) {
+                        escaped = true;
+                    }
+                }
+                boolean disabled = s != null && s.disabled;
+                boolean dash = has(mob, ExtraAIBuffs.DASH);
+                boolean free = Moves.free(mob, mob.x, mob.y);
+                boolean overlay = mob.getCurrentMovement() != movement;
+                boolean stillAttached = s != null && s.isAttached();
+                summary.append(ai).append(disabled || escaped || dash || !free || overlay || stillAttached ? " FALHOU" : " ok").append(", ");
+                if ("brainsucker".equals(ai)) {
+                    log.accept("IAs extras: Sugador grudado " + attached + ", alvo removido com parede embaixo: soltou " + !stillAttached + ", a "
+                            + Math.round(mob.getDistance(x, y)) + " px do inicio, livre " + free);
+                    check(failures, attached, "xai-target-gone: o Sugador nao grudou");
+                }
+                check(failures, !escaped && !disabled, "xai-target-gone: " + ai + " lancou excecao");
+                check(failures, !dash, "xai-target-gone: " + ai + " ficou com DASH");
+                check(failures, free, "xai-target-gone: " + ai + " terminou onde nao cabe");
+                check(failures, !overlay, "xai-target-gone: " + ai + " ainda sobrepoe o movimento");
+                check(failures, !stillAttached, "xai-target-gone: " + ai + " ainda grudado");
+            } finally {
+                if (walled != null) walled.restore(level);
+                removeAll(mob, target);
+            }
+        }
+        log.accept("IAs extras: alvo removido no meio do efeito: " + summary);
+    }
+
     private static void testOff(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
         Mob zombie = null;
         try {

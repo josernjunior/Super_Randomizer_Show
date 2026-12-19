@@ -44,6 +44,7 @@ public final class ExtraAIRuntime {
     static {
         ReactiveBehaviours.registerAll(BEHAVIOURS);
         SpawningBehaviours.registerAll(BEHAVIOURS);
+        MovementBehaviours.registerAll(BEHAVIOURS);
     }
 
     private static final Map<Mob, State> STATES = Collections.synchronizedMap(new WeakHashMap<Mob, State>());

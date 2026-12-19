@@ -30,6 +30,28 @@ public final class State {
     // Nine Lives: the lethal hit was turned into 1 health; the revive is applied right after the hit
     public boolean pendingRevive;
 
+    // Movement AIs (task 5)
+    /** The fixed destination of the current charge (Runaway Bull, Living Boomerang), in pixels. */
+    public float destX;
+    public float destY;
+    /** The tick the current movement effect (or its phase) started. */
+    public int effectStart;
+    /** The side (+1 or -1) of the current zigzag, orbit or arc. */
+    public int side;
+    /** The angle (radians, around the target) and radius (pixels) the Living Boomerang's arc starts from. */
+    public float angle;
+    public float radius;
+    /** Health already given back during the current Strategic Coward flight. */
+    public int healed;
+    /** Brain Sucker: the last position where the mob was free before it attached. */
+    public float anchorX;
+    public float anchorY;
+    public boolean hasAnchor;
+    /** Brain Sucker: damage taken while attached. */
+    public int takenAttached;
+    /** Brain Sucker: the mob it is attached to (weak, like {@link #lastTarget}). */
+    private WeakReference<Mob> attached;
+
     /** The AI {@link ExtraAIRuntime#force} gave this mob (self test), or null for the type's own. */
     String forced;
     /** The mob's type gets its AI as a town NPC: it only acts while not hostile. */
@@ -43,5 +65,20 @@ public final class State {
 
     public void setLastTarget(Mob target) {
         lastTarget = target == null ? null : new WeakReference<Mob>(target);
+    }
+
+    /** Brain Sucker: the mob it is attached to, or null. */
+    public Mob attached() {
+        WeakReference<Mob> ref = attached;
+        return ref == null ? null : ref.get();
+    }
+
+    /** Whether the Brain Sucker is attached (its target may already be collected). */
+    public boolean isAttached() {
+        return attached != null;
+    }
+
+    public void setAttached(Mob target) {
+        attached = target == null ? null : new WeakReference<Mob>(target);
     }
 }
