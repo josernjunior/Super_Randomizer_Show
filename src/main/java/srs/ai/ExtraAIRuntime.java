@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.stream.Stream;
 import necesse.engine.registries.MobRegistry;
 import necesse.engine.world.WorldSettings;
 import necesse.entity.mobs.Attacker;
@@ -16,6 +17,7 @@ import necesse.entity.mobs.ai.behaviourTree.Blackboard;
 import necesse.entity.mobs.buffs.ActiveBuff;
 import necesse.entity.mobs.buffs.staticBuffs.Buff;
 import necesse.entity.mobs.friendly.human.HumanMob;
+import necesse.level.maps.Level;
 import srs.core.SRS;
 import srs.random.MobDamageRandomizer;
 
@@ -41,6 +43,7 @@ public final class ExtraAIRuntime {
 
     static {
         ReactiveBehaviours.registerAll(BEHAVIOURS);
+        SpawningBehaviours.registerAll(BEHAVIOURS);
     }
 
     private static final Map<Mob, State> STATES = Collections.synchronizedMap(new WeakHashMap<Mob, State>());
@@ -299,6 +302,21 @@ public final class ExtraAIRuntime {
     }
 
     // ===== Helpers for behaviours =====
+
+    /**
+     * Mobs (never players, never the mob itself) within range that are on the mob's side: the same {@code isHostile}
+     * as the mob, and for a town NPC only non-hostile humans.
+     */
+    static Stream<Mob> allies(Mob mob, float range) {
+        Level level = mob.getLevel();
+        if (level == null) return Stream.empty();
+        State s = STATES.get(mob);
+        boolean npc = s != null && s.npc;
+        boolean hostile = mob.isHostile;
+        return level.entityManager.streamMobsAndPlayers(mob.x, mob.y, (int) range)
+                .filter(m -> m != mob && !m.isPlayer && !m.removed() && m.getHealth() > 0 && m.isHostile == hostile
+                        && m.getDistance(mob) <= range && (!npc || (m instanceof HumanMob && !m.isHostile)));
+    }
 
     /** Adds the buff (synced) unless the mob has it with more than half of {@code seconds} left. */
     public static void renewBuff(Mob mob, Buff buff, float seconds) {
