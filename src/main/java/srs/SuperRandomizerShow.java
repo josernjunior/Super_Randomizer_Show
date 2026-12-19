@@ -10,6 +10,7 @@ import necesse.engine.modLoader.LoadedMod;
 import necesse.engine.modLoader.annotations.ModEntry;
 import necesse.engine.registries.LevelEventRegistry;
 import necesse.engine.registries.PacketRegistry;
+import srs.ai.ExtraAIBuffs;
 import srs.commands.SRSCommand;
 import srs.core.MobPools;
 import srs.core.SRS;
@@ -76,6 +77,7 @@ public class SuperRandomizerShow {
         PacketRegistry.registerPacket(PacketSRSConfig.class);
         // Always registered, so worlds that saved one load with any settings
         LevelEventRegistry.registerEvent(ArenaBossGuard.ID, ArenaBossGuard.class);
+        ExtraAIBuffs.register();
         CommandsManager.registerServerCommand(new SRSCommand());
         GameEvents.addListener(ServerClientConnectedEvent.class, new GameEventListener<ServerClientConnectedEvent>() {
             @Override

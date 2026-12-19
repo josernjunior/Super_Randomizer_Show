@@ -254,6 +254,11 @@ public final class MobDamageRandomizer {
         return depth == 1 ? modify(damage, attacker, target) : damage;
     }
 
+    /** True inside the outermost Mob.isServerHit (not the rider's re-entry of a mounted hit, nor a hit made inside another). */
+    public static boolean isOutermostHit() {
+        return hitDepth.get()[0] == 1;
+    }
+
     /** Called when Mob.isServerHit ends (also when it throws). */
     public static void exitHit() {
         int[] depth = hitDepth.get();

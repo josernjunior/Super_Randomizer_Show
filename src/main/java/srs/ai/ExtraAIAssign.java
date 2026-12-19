@@ -44,6 +44,8 @@ public final class ExtraAIAssign {
     private static final Set<String> NO_MOVE = Collections.unmodifiableSet(new HashSet<String>(Collections.<String>emptyList()));
 
     private static volatile byte[] typeAI = new byte[0];
+    /** By numeric mob ID: the type gets its AI as a town NPC ({@link Kind#NPC}), so it only acts while not hostile. */
+    private static volatile boolean[] npcType = new boolean[0];
     private static volatile boolean enabled;
 
     private ExtraAIAssign() {
@@ -117,12 +119,14 @@ public final class ExtraAIAssign {
     public static void build() {
         enabled = false;
         typeAI = new byte[0];
+        npcType = new boolean[0];
         if (!SRS.settings().extraAI) return;
         String mode = SRS.settings().extraAIMode;
         if (!ExtraAICatalog.NOBOSS.equals(mode) && !ExtraAICatalog.WITHNPCS.equals(mode)) mode = ExtraAICatalog.ENEMIES;
         Set<String> marked = SRS.parseList(SRS.settings().extraAIList);
         byte[] out = new byte[MobRegistry.getMobs().size()];
         Arrays.fill(out, (byte) -1);
+        boolean[] npcOut = new boolean[out.length];
         List<String> ids = new ArrayList<String>();
         for (ClassIDDataContainer<Mob> c : MobRegistry.getMobs()) ids.add(c.getIDData().getStringID());
         Collections.sort(ids);
@@ -147,8 +151,10 @@ public final class ExtraAIAssign {
             int numeric = MobRegistry.getMobID(id);
             if (numeric < 0 || numeric >= out.length) continue;
             out[numeric] = (byte) ExtraAICatalog.IDS.indexOf(ai);
+            npcOut[numeric] = kindOf(template) == Kind.NPC;
             assigned.put(id, ai);
         }
+        npcType = npcOut;
         typeAI = out;
         enabled = true;
         List<String> lines = Spoiler.section("1.3 - IAs extras (modo " + mode + ")");
@@ -178,5 +184,13 @@ public final class ExtraAIAssign {
         if (id < 0 || id >= a.length) return null;
         int i = a[id];
         return i < 0 ? null : ExtraAICatalog.IDS.get(i);
+    }
+
+    /** True when this mob's type gets its extra AI as a town NPC (only while the feature is on). */
+    public static boolean isNpcType(Mob mob) {
+        if (!enabled || mob == null) return false;
+        boolean[] a = npcType;
+        int id = mob.getID();
+        return id >= 0 && id < a.length && a[id];
     }
 }

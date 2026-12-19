@@ -1,0 +1,309 @@
+package srs.ai;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import necesse.engine.registries.MobRegistry;
+import necesse.engine.world.WorldSettings;
+import necesse.entity.mobs.Attacker;
+import necesse.entity.mobs.GameDamage;
+import necesse.entity.mobs.Mob;
+import necesse.entity.mobs.MobWasHitEvent;
+import necesse.entity.mobs.ai.behaviourTree.Blackboard;
+import necesse.entity.mobs.buffs.ActiveBuff;
+import necesse.entity.mobs.buffs.staticBuffs.Buff;
+import necesse.entity.mobs.friendly.human.HumanMob;
+import srs.core.SRS;
+import srs.random.MobDamageRandomizer;
+
+/**
+ * 1.3 - Extra AIs at runtime: a layer over the original AI, never in its place. The hook on exit of
+ * {@code BehaviourTreeAI.tick()} (server only) runs the mob's {@link Behaviour} with the target the original AI chose;
+ * hits, lethal health, death and knockback reach it through thin patches. Per mob data ({@link State}) is in memory
+ * only. A behaviour that throws is turned off for that mob and logged once per AI.
+ */
+public final class ExtraAIRuntime {
+
+    /** Self test: makes the next {@link #tickWith} throw inside the protected block. */
+    public static boolean testThrow;
+
+    /** What {@link #testThrow} throws (its name keeps "Exception" out of the self test's log). */
+    static final class TestFault extends RuntimeException {
+        TestFault() {
+            super("falha de teste do srs test");
+        }
+    }
+
+    private static final Map<String, Behaviour> BEHAVIOURS = new HashMap<String, Behaviour>();
+
+    static {
+        ReactiveBehaviours.registerAll(BEHAVIOURS);
+    }
+
+    private static final Map<Mob, State> STATES = Collections.synchronizedMap(new WeakHashMap<Mob, State>());
+    private static final Set<String> WARNED = Collections.synchronizedSet(new HashSet<String>());
+    private static volatile int warnings;
+    /** Some mob has a forced AI (self test): only then is the state map read to find a mob's AI. */
+    private static volatile boolean anyForced;
+    /** On while a behaviour hits back (Porcupine): hits made meanwhile call no behaviour, so two never ping-pong. */
+    private static boolean reflecting;
+
+    private static final String[] TARGET_KEYS = {"currentTarget", "chaserTarget", "focusTarget"};
+
+    private ExtraAIRuntime() {
+    }
+
+    public static Behaviour behaviour(String id) {
+        return id == null ? null : BEHAVIOURS.get(id);
+    }
+
+    /** The mob's extra AI: the forced one (self test), else its type's, else null. */
+    static String aiOf(Mob mob) {
+        if (anyForced) {
+            State s = STATES.get(mob);
+            if (s != null && s.forced != null) return s.forced;
+        }
+        return ExtraAIAssign.typeAI(mob);
+    }
+
+    /** The mob's state, or null if its extra AI never ran. */
+    public static State state(Mob mob) {
+        return mob == null ? null : STATES.get(mob);
+    }
+
+    private static State stateFor(Mob mob) {
+        synchronized (STATES) {
+            State s = STATES.get(mob);
+            if (s == null) {
+                s = new State();
+                s.npc = ExtraAIAssign.isNpcType(mob);
+                STATES.put(mob, s);
+            }
+            return s;
+        }
+    }
+
+    /** Self test: gives this mob that AI (works with {@code extraAI} off), with a fresh state. */
+    public static void force(Mob mob, String id) {
+        State s = new State();
+        s.forced = id;
+        try {
+            s.npc = ExtraAIAssign.kindOf(MobRegistry.getMob(mob.getStringID(), null)) == ExtraAIAssign.Kind.NPC;
+        } catch (Throwable t) {
+            s.npc = false;
+        }
+        STATES.put(mob, s);
+        anyForced = true;
+    }
+
+    /** Self test: forgets every forced AI, so the AI ticks stop reading the state map. */
+    public static void clearForced() {
+        synchronized (STATES) {
+            for (State s : STATES.values()) s.forced = null;
+        }
+        anyForced = false;
+    }
+
+    public static boolean wasWarned(String id) {
+        return WARNED.contains(id);
+    }
+
+    /** How many warnings were logged (one per AI ID at most). */
+    public static int warnings() {
+        return warnings;
+    }
+
+    /** The damage measured for the mob's type (5.2/5.3), or 20 when it was never measured. */
+    public static float baseDamage(Mob mob) {
+        Float f = mob == null ? null : MobDamageRandomizer.getBaseDamage(mob.getStringID());
+        return f == null ? 20.0F : f;
+    }
+
+    /** Whether this mob may use its extra AI right now: town NPCs only while not hostile, followers only if human. */
+    private static boolean acts(Mob mob, State s) {
+        if (s.disabled || mob.isPlayer) return false;
+        if (s.npc && mob.isHostile) return false;
+        return !mob.isFollowing() || mob instanceof HumanMob;
+    }
+
+    private static void disable(Mob mob, String id, State s, Throwable t) {
+        s.disabled = true;
+        if (WARNED.add(id)) {
+            warnings++;
+            StackTraceElement[] trace = t.getStackTrace();
+            SRS.warn("IA extra " + id + " lancou excecao em " + mob.getStringID() + " e foi desligada para esse mob: " + t
+                    + (trace.length > 0 ? " em " + trace[0] : ""));
+        }
+    }
+
+    // ===== Hooks =====
+
+    /** Exit of BehaviourTreeAI.tick(): the original AI ran; runs the extra AI with its target. */
+    public static void afterAITick(Mob mob, Blackboard<?> bb) {
+        if (mob == null) return;
+        String id = aiOf(mob);
+        if (id == null || mob.isPlayer || mob.isClient()) return;
+        WorldSettings settings = mob.getWorldSettings();
+        if (settings != null && settings.disableMobAI) return;
+        if (!acts(mob, stateFor(mob))) return;
+        tickWith(mob, target(mob, bb));
+    }
+
+    private static Mob target(Mob mob, Blackboard<?> bb) {
+        if (bb == null) return null;
+        Mob target = null;
+        for (String key : TARGET_KEYS) {
+            target = bb.getObject(Mob.class, key);
+            if (target != null) break;
+        }
+        if (target == null || target == mob) return null;
+        if (target.removed() || target.getHealth() <= 0 || !mob.isSamePlace(target)) return null;
+        return target;
+    }
+
+    /** One tick of the mob's extra AI with this target (null: not fighting). The hook's body; the self test calls it directly. */
+    public static void tickWith(Mob mob, Mob target) {
+        String id = aiOf(mob);
+        if (id == null) return;
+        State s = stateFor(mob);
+        if (s.disabled) return;
+        s.ticks++;
+        s.inCombat = target != null;
+        s.lastTarget = target;
+        try {
+            if (s.pendingRevive) ReactiveBehaviours.revive(mob, s);
+            if (testThrow) throw new TestFault();
+            Behaviour b = behaviour(id);
+            if (b != null) b.tick(mob, target, s);
+        } catch (Throwable t) {
+            disable(mob, id, s, t);
+        }
+    }
+
+    /** Enter of Mob.isServerHit, after the enemy damage randomizer: the attack owner's extra AI may scale its damage. */
+    public static GameDamage scaleOutgoing(GameDamage damage, Attacker attacker) {
+        if (damage == null || attacker == null || reflecting || !MobDamageRandomizer.isOutermostHit()) return damage;
+        try {
+            Mob owner = attacker.getAttackOwner();
+            if (owner == null) return damage;
+            String id = aiOf(owner);
+            if (id == null) return damage;
+            State s = STATES.get(owner);
+            if (s != null && !acts(owner, s)) return damage;
+            float multiplier = ReactiveBehaviours.outgoingMultiplier(id, owner);
+            return multiplier == 1.0F ? damage : damage.setDamage(damage.damage * multiplier);
+        } catch (Throwable t) {
+            return damage;
+        }
+    }
+
+    /** Exit of Mob.isServerHit (server only). Runs before the damage randomizer's exit, so a hit back is never rescaled. */
+    public static void afterHit(Mob target, Attacker attacker, MobWasHitEvent event) {
+        if (target == null) return;
+        try {
+            if (!target.isServer()) return;
+            String targetAI = aiOf(target);
+            State ts = targetAI == null ? null : stateFor(target);
+            if (ts != null && ts.pendingRevive && !ts.disabled) {
+                try {
+                    ReactiveBehaviours.revive(target, ts);
+                } catch (Throwable t) {
+                    disable(target, targetAI, ts, t);
+                }
+            }
+            if (reflecting || event == null || event.wasPrevented) return;
+            Mob owner = attacker == null ? null : attacker.getAttackOwner();
+            if (owner != null && owner != target) {
+                String ownerAI = aiOf(owner);
+                Behaviour b = behaviour(ownerAI);
+                if (b != null) {
+                    State os = stateFor(owner);
+                    if (acts(owner, os)) {
+                        try {
+                            b.onDealt(owner, target, event, os);
+                        } catch (Throwable t) {
+                            disable(owner, ownerAI, os, t);
+                        }
+                    }
+                }
+            }
+            Behaviour b = behaviour(targetAI);
+            if (b != null && acts(target, ts)) {
+                try {
+                    b.onTaken(target, attacker, event, ts);
+                } catch (Throwable t) {
+                    disable(target, targetAI, ts, t);
+                }
+            }
+        } catch (Throwable t) {
+            // Never let the extra AI break a hit
+        }
+    }
+
+    /** A hit back from {@code mob} at {@code victim} (Porcupine): behaviours stay out of it, so it can't bounce. */
+    static void hitBack(Mob mob, Mob victim, GameDamage damage) {
+        if (reflecting) return;
+        reflecting = true;
+        try {
+            victim.isServerHit(damage, victim.x - mob.x, victim.y - mob.y, 0.0F, mob);
+        } finally {
+            reflecting = false;
+        }
+    }
+
+    /** Enter of Mob.setHealthHidden: a lethal health on the server may be changed by the extra AI (Nine Lives). */
+    public static int beforeLethal(Mob mob, int health, boolean fromNetworkUpdate) {
+        if (health > 0 || fromNetworkUpdate || mob == null) return health;
+        String id = aiOf(mob);
+        Behaviour b = behaviour(id);
+        if (b == null || !mob.isServer() || mob.getHealth() <= 0) return health;
+        State s = stateFor(mob);
+        if (!acts(mob, s)) return health;
+        try {
+            return b.beforeLethal(mob, health, s);
+        } catch (Throwable t) {
+            disable(mob, id, s, t);
+            return health;
+        }
+    }
+
+    /** Exit of Mob.onDeath (server). */
+    public static void onDeath(Mob mob) {
+        if (mob == null) return;
+        String id = aiOf(mob);
+        Behaviour b = behaviour(id);
+        if (b == null || !mob.isServer()) return;
+        State s = stateFor(mob);
+        if (!acts(mob, s)) return;
+        try {
+            b.onDeath(mob, s);
+        } catch (Throwable t) {
+            disable(mob, id, s, t);
+        }
+    }
+
+    /** Exit of Mob.getKnockbackModifier, after the stat randomizer; same answer on server and client. */
+    public static float knockback(Mob mob, float knockback) {
+        if (knockback == 0.0F) return knockback;
+        Behaviour b = behaviour(aiOf(mob));
+        return b != null && b.stopsKnockback() ? 0.0F : knockback;
+    }
+
+    /** Enter of Mob.addDrawablesLoop: the game only hides invisible HumanMobs, so a Shy Ghost of any kind is hidden here. */
+    public static boolean hideDrawing(Mob mob, boolean fromMount) {
+        Buff shy = ExtraAIBuffs.SHY;
+        return !fromMount && shy != null && !mob.isPlayer && mob.buffManager.hasBuff(shy);
+    }
+
+    // ===== Helpers for behaviours =====
+
+    /** Adds the buff (synced) unless the mob has it with more than half of {@code seconds} left. */
+    public static void renewBuff(Mob mob, Buff buff, float seconds) {
+        ActiveBuff current = mob.buffManager.getBuff(buff);
+        if (current != null && current.getDurationLeft() > seconds * 500.0F) return;
+        mob.buffManager.addBuff(new ActiveBuff(buff, mob, seconds, null), true);
+    }
+}
