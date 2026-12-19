@@ -172,7 +172,7 @@ public class SRSCommand extends ModularChatCommand {
                         + ", diario de aventura " + onOff(s.questRewardsJournal) + ")"
                         + " | 18 Pesca: iscas " + onOff(s.fishingBaitPower) + ", varas " + onOff(s.fishingRodPower)
                         + ", pescaria " + onOff(s.fishingCatches) + " (" + s.fishingCatchesMode + ")"
-                        + " | 19 Mundo: " + onOff(s.worldGen) + " (" + s.worldGenMode + ")");
+                        + " | 19 Mundo: " + onOff(s.worldGen) + " (" + s.worldGenMode + ")" + (s.worldGenDungeons ? " + Dungeon/Templo" : ""));
                 if (!pending().fingerprint().equals(s.fingerprint())) {
                     log.add("Ha mudancas salvas no arquivo que so valem depois de reiniciar (seed salva: " + pending().seed + ").");
                 }

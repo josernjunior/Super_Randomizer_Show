@@ -494,6 +494,7 @@ public class SRSConfigForm extends Form {
 
         section(t("19 - Mundo", "19 - World"));
         check(0, t("Randomizar a geração do mundo", "Randomize world generation"), s -> s.worldGen, (s, v) -> s.worldGen = v, null);
+        check(1, t("Também Dungeon e Templo", "Also Dungeon and Temple"), s -> s.worldGenDungeons, (s, v) -> s.worldGenDungeons = v, () -> edit.worldGen);
         Map<String, String> worldGenModes = new LinkedHashMap<>();
         worldGenModes.put("total", t("Caos Total (apaga cavernas, baús e vilas; escadas e entradas ficam)", "Total Chaos (wipes caves, chests and villages; ladders and entrances stay)"));
         worldGenModes.put("respectful", t("Caos Respeitoso (mantém o desenho do mundo)", "Respectful Chaos (keeps the world's layout)"));
@@ -502,8 +503,8 @@ public class SRSConfigForm extends Form {
         dropdown(1, modeText, worldGenModes, s -> s.worldGenMode, (s, v) -> s.worldGenMode = v, () -> edit.worldGen);
         slider(1, t("Densidade de objetos (só no Caos Total)", "Object density (Total Chaos only)"), 0.0F, 0.9F, 0.05F, PERCENT,
                 s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v);
-        note(1, t("Só vale para áreas ainda não exploradas do mundo. Dungeon e Templo não mudam.",
-                "Only affects areas of the world not explored yet. The dungeon and the temple don't change."));
+        note(1, t("Só vale para áreas ainda não exploradas do mundo. As arenas dos chefes não mudam.",
+                "Only affects areas of the world not explored yet. Boss arenas don't change."));
 
         section(t("Avançado", "Advanced"));
         check(0, t("Gravar o arquivo de spoiler com todas as trocas", "Write the spoiler file with every swap"), s -> s.spoilerLog,
