@@ -3117,17 +3117,26 @@ public final class SelfTest {
             // one block, a row of 1: the lambda never loads (or generates) a neighbour
             int x0 = p.x, y0 = p.y;
             necesse.gfx.drawables.LevelDrawUtils.DrawArea area = new necesse.gfx.drawables.LevelDrawUtils.DrawArea(l, x0, x0, y0, y0);
-            java.lang.reflect.Method lambda = necesse.gfx.drawables.LevelDrawUtils.class.getDeclaredMethod(srs.random.BiomeSwap.RAIN_ROW_LAMBDA,
-                    necesse.gfx.drawables.LevelDrawUtils.DrawArea.class, int.class, int.class, long.class, necesse.gfx.camera.GameCamera.class,
-                    float.class, necesse.gfx.drawOptions.texture.SharedTextureDrawOptions.class, necesse.engine.gameLoop.tickManager.TickManager.class);
-            lambda.setAccessible(true);
-            String thrown = "nada";
+            java.lang.reflect.Method lambda = null;
             try {
-                lambda.invoke(new necesse.gfx.drawables.LevelDrawUtils(l), area, 0, 1, 0L, camera, 1f, null, null);
-            } catch (java.lang.reflect.InvocationTargetException e) {
-                thrown = String.valueOf(e.getCause());
+                lambda = necesse.gfx.drawables.LevelDrawUtils.class.getDeclaredMethod(srs.random.BiomeSwap.RAIN_ROW_LAMBDA,
+                        necesse.gfx.drawables.LevelDrawUtils.DrawArea.class, int.class, int.class, long.class, necesse.gfx.camera.GameCamera.class,
+                        float.class, necesse.gfx.drawOptions.texture.SharedTextureDrawOptions.class, necesse.engine.gameLoop.tickManager.TickManager.class);
+                lambda.setAccessible(true);
+            } catch (NoSuchMethodException missing) {
+                fail(failures, "wgb-rain", missing);
             }
-            if (seen[0] == null) {
+            String thrown = "nada";
+            if (lambda != null) {
+                try {
+                    lambda.invoke(new necesse.gfx.drawables.LevelDrawUtils(l), area, 0, 1, 0L, camera, 1f, null, null);
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    thrown = String.valueOf(e.getCause());
+                }
+            }
+            if (lambda == null) {
+                // already reported
+            } else if (seen[0] == null) {
                 fail(failures, "wgb-rain", new IllegalStateException("nenhum bloco ao ar livre em " + x0 + "," + y0 + " (ao ar livre: " + level.isOutside(p.x, p.y) + "), o lambda lancou " + thrown));
             } else {
                 necesse.level.maps.biomes.Biome rec = recordedBiome(l, seenAt[0], seenAt[1]);

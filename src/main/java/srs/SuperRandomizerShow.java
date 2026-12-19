@@ -115,7 +115,17 @@ public class SuperRandomizerShow {
         WorldGenPools.build();
         srs.random.BiomeSwap.build();
         // allbiomes: cave chest rooms and ruins read the identity (rewrites one call site, installed only when needed)
-        if (srs.random.BiomeSwap.identityOn) srs.patches.PresetPlaceBiomePatch.install();
+        if (srs.random.BiomeSwap.identityOn) {
+            srs.patches.PresetPlaceBiomePatch.install();
+            // the rain row lambda has a synthetic name that changes between game versions: fail loudly
+            try {
+                necesse.gfx.drawables.LevelDrawUtils.class.getDeclaredMethod(srs.random.BiomeSwap.RAIN_ROW_LAMBDA,
+                        necesse.gfx.drawables.LevelDrawUtils.DrawArea.class, int.class, int.class, long.class, necesse.gfx.camera.GameCamera.class,
+                        float.class, necesse.gfx.drawOptions.texture.SharedTextureDrawOptions.class, necesse.engine.gameLoop.tickManager.TickManager.class);
+            } catch (Throwable t) {
+                SRS.warn("mundo: lambda da chuva (" + srs.random.BiomeSwap.RAIN_ROW_LAMBDA + ") nao encontrado; a chuva nao segue a identidade: " + t);
+            }
+        }
         // Last, so no randomizer sees the changed value
         ProgressionDrops.setLadderValue();
     }

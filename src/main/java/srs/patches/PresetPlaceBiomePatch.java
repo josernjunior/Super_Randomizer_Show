@@ -91,6 +91,9 @@ public final class PresetPlaceBiomePatch {
                     }
                 }
             }
+            if (TRANSFORMED.get() == 0) {
+                SRS.warn("mundo: nenhuma classe de sala de bau/ruina foi reescrita; o jogo mudou? As salas seguem o terreno");
+            }
             SRS.log("mundo: salas de bau e ruinas das cavernas ligadas a identidade (" + TRANSFORMED.get() + " classes)");
         } catch (Throwable t) {
             SRS.warn("mundo: salas de bau/ruinas nao ligadas a identidade: " + t);

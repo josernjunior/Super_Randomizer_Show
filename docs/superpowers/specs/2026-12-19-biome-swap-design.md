@@ -21,15 +21,21 @@ leve para o jogo rodar. Decisoes (aprovadas):
   - **Clima** (nenhuma outra aba mexe): a chuva desenhada por bloco (`LevelDrawUtils.addRainDrawProcesses`: `canRain`,
     textura e cor da chuva) e o vento por bloco (`WeatherLevelLayer.tickTileEffects`: `getWindModifier`). So no
     cliente; o clima do nivel inteiro (`Level.canRain`, tempo de chuva) fica como o jogo faz.
-  - **Salas de bau e ruinas das cavernas**, escolhidas por `level.getBiome` no centro enquanto os presets rodam
-    (`WorldEntity.runPresetGenerationInRegion`, so na geracao de uma area nova, no servidor).
+  - **Salas de bau e ruinas das cavernas**: nas 4 funcoes `place` (classes anonimas de `ChestRoomWorldPreset` e
+    `CaveRuinsWorldPreset`) a chamada `Level.getBiome(int, int)` e reescrita (`PresetPlaceBiomePatch`, `MemberSubstitution`)
+    para ler a identidade; so a geracao de uma area nova, no servidor. Apenas Deserto, Planicie, Neve e Pantano
+    sobrescrevem `getNew{Cave,DeepCave}{ChestRoom,Ruins}Preset`; qualquer outra identidade recebe a sala basica. Com o
+    sorteio livre (cerca de 76% dos mundos nao tem identidade `desert`) as salas especiais, inclusive os baus das
+    cavernas profundas do deserto (`desertDeepCaveChest`: 50% `dragonsouls`, 10% `sagegritmap`) e as ruinas (20%
+    `dragonsouls`), podem nao existir no mundo; recomenda-se ligar `dragonSoulsDrops` com este modo (o drop de 0,4% e a
+    receita continuam). Regioes geradas pela versao anterior mantem o bioma gravado.
 - **Sorteio da identidade livre**: um sorteio por bioma de origem, chave `worldgen-biome-identity:<origem>`, entre
   todos os candidatos (os 5 + masmorra, templo, vila pirata e as incursoes) menos `EXCLUDED_IDENTITIES`, que passa a
   ser decidido pelo que a identidade ainda faz (clima e salas de bau/ruinas: excecao ou sala nula). A identidade e uma
   funcao do bioma de terreno (`identityForTerrain`), entao o cliente calcula igual ao servidor so com as settings.
 - **Desempenho**: a geracao custa o mesmo que `biomes`. O unico gancho fora da geracao e na saida de
   `Level.getBiome(int, int)`: com `allbiomes` desligado e uma leitura de campo estatico; ligado, so troca o bioma dentro
-  de um contexto por thread (desenho da chuva, vento, presets de uma area nova) e por uma tabela por ID numerico.
+  de um contexto por thread (desenho da chuva, vento) e por uma tabela por ID numerico; as salas de bau e ruinas nao abrem contexto, so a reescrita da chamada nas 4 funcoes `place`.
 - **Mundos antigos**: areas ja geradas com a identidade gravada (versao anterior de `allbiomes`) continuam com ela.
 
 ## Decisoes do usuario
