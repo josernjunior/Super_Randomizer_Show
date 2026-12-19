@@ -2730,6 +2730,13 @@ public final class SelfTest {
                     fail(failures, "wgb-identity", new IllegalStateException("identidade invalida, seed " + seed + ": " + e));
                 }
             }
+            if (!id.containsValue("desert")) {
+                fail(failures, "wgb-identity", new IllegalStateException("sem desert, seed " + seed + ": " + id));
+            }
+            Map<String, String> free = srs.random.BiomeSwap.freeIdentityMap(seed);
+            if (free.containsValue("desert") && !free.equals(id)) {
+                fail(failures, "wgb-identity", new IllegalStateException("sorteio com desert mudou, seed " + seed + ": " + free + " -> " + id));
+            }
             if (!srs.random.BiomeSwap.identityMap(seed, WorldGenPools.BIOMES).equals(t)) {
                 fail(failures, "wgb-identity", new IllegalStateException("biomes != terreno, seed " + seed));
             }

@@ -25,10 +25,13 @@ leve para o jogo rodar. Decisoes (aprovadas):
     `CaveRuinsWorldPreset`) a chamada `Level.getBiome(int, int)` e reescrita (`PresetPlaceBiomePatch`, `MemberSubstitution`)
     para ler a identidade; so a geracao de uma area nova, no servidor. Apenas Deserto, Planicie, Neve e Pantano
     sobrescrevem `getNew{Cave,DeepCave}{ChestRoom,Ruins}Preset`; qualquer outra identidade recebe a sala basica. Com o
-    sorteio livre (cerca de 76% dos mundos nao tem identidade `desert`) as salas especiais, inclusive os baus das
-    cavernas profundas do deserto (`desertDeepCaveChest`: 50% `dragonsouls`, 10% `sagegritmap`) e as ruinas (20%
-    `dragonsouls`), podem nao existir no mundo; recomenda-se ligar `dragonSoulsDrops` com este modo (o drop de 0,4% e a
-    receita continuam). Regioes geradas pela versao anterior mantem o bioma gravado.
+    sorteio livre cerca de 76% dos mundos nao teriam identidade `desert`, e sem ela os baus das cavernas profundas do
+    deserto (`desertDeepCaveChest`: 50% `dragonsouls`, 10% `sagegritmap`) e as ruinas (20% `dragonsouls`) nao
+    existiriam. **Regra (decisao do usuario, por causa das Almas dos Dragoes)**: `desert` esta sempre entre as
+    identidades. O sorteio livre e mantido; quando nenhuma origem tirou `desert`, uma origem, escolhida com a chave
+    `worldgen-biome-identity-desert` sobre a lista ordenada das origens, passa a ter `desert` (sem repeticao de
+    sorteio). Seeds que ja tinham `desert` mantem o mesmo mapa. As salas especiais de planicie, neve e pantano ainda
+    podem nao existir. Regioes geradas pela versao anterior mantem o bioma gravado.
 - **Sorteio da identidade livre**: um sorteio por bioma de origem, chave `worldgen-biome-identity:<origem>`, entre
   todos os candidatos (os 5 + masmorra, templo, vila pirata e as incursoes) menos `EXCLUDED_IDENTITIES`, que passa a
   ser decidido pelo que a identidade ainda faz (clima e salas de bau/ruinas: excecao ou sala nula). A identidade e uma

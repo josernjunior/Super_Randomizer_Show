@@ -96,6 +96,18 @@ public final class BiomeSwap {
      */
     public static Map<String, String> identityMap(long seed, String mode) {
         if (!WorldGenPools.ALL_BIOMES.equals(mode)) return terrainMap(seed);
+        Map<String, String> out = freeIdentityMap(seed);
+        if (!out.containsValue("desert")) {
+            // the deep desert chest rooms and ruins (Dragon Souls) must exist: one seeded origin becomes desert
+            List<String> origins = new ArrayList<>(SURFACE);
+            Collections.sort(origins);
+            out.put(origins.get(rng(seed, "worldgen-biome-identity-desert").nextInt(origins.size())), "desert");
+        }
+        return out;
+    }
+
+    /** The free draw alone, before desert is guaranteed. */
+    public static Map<String, String> freeIdentityMap(long seed) {
         Map<String, String> out = new TreeMap<>();
         for (String origin : SURFACE) {
             List<String> pool = new ArrayList<>(ALL_CANDIDATES);
