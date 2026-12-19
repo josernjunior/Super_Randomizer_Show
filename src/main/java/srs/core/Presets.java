@@ -299,6 +299,7 @@ public final class Presets {
             s.shops = true;
             s.shopsMode = "npcs";
             s.visuals = true;
+            s.visualFolders = SRSSettings.ALL_VISUAL_FOLDERS;
             s.visualMode = "groups";
             s.visualRotation = true;
             s.sounds = true;
@@ -317,6 +318,7 @@ public final class Presets {
             s.shops = true;
             s.shopsMode = "npcs";
             s.visuals = true;
+            s.visualFolders = SRSSettings.ALL_VISUAL_FOLDERS;
             s.visualMode = "any";
             s.visualRotation = true;
             s.funnyBuggedSwap = true;
@@ -347,6 +349,7 @@ public final class Presets {
             s.shops = true;
             s.shopsMode = "npcs";
             s.visuals = true;
+            s.visualFolders = SRSSettings.ALL_VISUAL_FOLDERS;
             s.visualMode = "anyresize";
             s.visualRotation = true;
             s.funnyBuggedSwap = true;

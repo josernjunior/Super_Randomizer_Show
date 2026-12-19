@@ -3843,11 +3843,17 @@ public final class SelfTest {
             }
             if ("c2".equals(p.id)) {
                 if (!s.sounds || !s.soundRotation) fail(failures, "pre-chaos", new IllegalStateException("c2 sem a randomizacao de sons ligada"));
+                if (!s.visuals || !"mobs".equals(s.visualFolders) || !s.funnyBuggedSwap || !s.visualRotation) {
+                    fail(failures, "pre-chaos", new IllegalStateException("c2 deve ter so visuals, visualFolders=mobs, funnyBuggedSwap e visualRotation, tem " + s.visualFolders));
+                }
                 for (java.lang.reflect.Field f : settingFields()) {
                     String n = f.getName();
                     if (Presets.CHALLENGE_FIELDS.contains(n) || n.equals("seed") || n.equals("excludeMobs") || n.equals("excludeItems") || n.equals("spoilerLog")) continue;
                     if (!get(f, def).equals(get(f, s))) fail(failures, "pre-chaos", new IllegalStateException("c2 difere do padrao em " + n));
                 }
+            }
+            if (("c3".equals(p.id) || "c4".equals(p.id) || "c5".equals(p.id)) && !SRSSettings.ALL_VISUAL_FOLDERS.equals(s.visualFolders)) {
+                fail(failures, "pre-chaos", new IllegalStateException(p.id + " perdeu as pastas e grupos de visuais"));
             }
             if ("c1".equals(p.id) && (s.visuals || s.sounds || s.recipes || s.translations || s.projectiles || s.worldGen || s.questRewards
                     || !s.bossPool.isEmpty())) {

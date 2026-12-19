@@ -154,3 +154,10 @@ campo do conjunto de desafio (guarda os do jogador, como a seed, as excecoes e o
 O reconhecimento de um caos ignora o conjunto de desafio, sem caso especial para o Variação: depois de Variação + outra
 dificuldade os dois botoes continuam verdes e o nome continua "Variação + <dificuldade>". Um caos e uma dificuldade dao o
 mesmo resultado em qualquer ordem. Uma dificuldade so mexe no conjunto de desafio e o reconhecimento dela ignora tudo fora dele.
+
+## Decisao: visuais do padrao (Variação)
+
+O padrao do mod nos visuais passa a ser so a pasta `mobs` ("Mobs e NPCs"), com `visuals`, Troca Bugada Divertida e Rotacao
+ligadas (nenhuma outra caixa da aba vem marcada). Os caos 3 a 5 mantem todas as pastas e grupos (`ALL_VISUAL_FOLDERS`,
+definido explicitamente). A migracao de um cfg antigo sem `visualMode` com `mobs,projectiles` continua levando a todas as caixas
+(o que aquela versao fazia); cfgs que ja tem `visualFolders` salvo nao mudam.

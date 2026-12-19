@@ -23,8 +23,11 @@ public class SRSSettings extends ModSettings {
     public static final String DEFAULT_TOWN_NPC_POOL = "human,farmerhuman,blacksmithhuman,guardhuman,magehuman,gunsmithhuman,"
             + "alchemisthuman,hunterhuman,elderhuman,anglerhuman,pawnbrokerhuman,animalkeeperhuman,stylisthuman,"
             + "piratehuman,explorerhuman,minerhuman,traderhuman";
-    public static final String DEFAULT_VISUAL_FOLDERS = "items,mobs,player/armor,player/weapons,player/holditems,player/hair,projectiles,"
+    /** Every box of the visuals tab (folders and groups). */
+    public static final String ALL_VISUAL_FOLDERS = "items,mobs,player/armor,player/weapons,player/holditems,player/hair,projectiles,"
             + "trees,plants,rocks,walls,furniture,lights,stations,decor,traps,terrain,floors,liquids,particles,icons,look";
+    /** The mod default: only "Mobs e NPCs". */
+    public static final String DEFAULT_VISUAL_FOLDERS = "mobs";
     /** What the visuals defaulted to before the extra groups: an untouched old cfg gets the new default. */
     private static final String OLD_DEFAULT_VISUAL_FOLDERS = "mobs,projectiles";
     public static final String DEFAULT_SOUND_CATEGORIES = "music,animals,creatures,environment,weather,weapons,impacts,interface,bosses,other";
@@ -443,9 +446,9 @@ public class SRSSettings extends ModSettings {
 
         visuals = data.getBoolean("visuals", visuals, false);
         visualFolders = data.getSafeString("visualFolders", visualFolders, false);
-        // Before the extra groups (a cfg without visualMode) the default was mobs and projectiles: an untouched old default gets every box
+        // Before the extra groups (a cfg without visualMode) the default was mobs and projectiles: an untouched old default keeps getting every box (what that release did), not the new "mobs" default
         if (!data.hasLoadDataByName("visualMode") && SRS.parseList(visualFolders).equals(SRS.parseList(OLD_DEFAULT_VISUAL_FOLDERS))) {
-            visualFolders = DEFAULT_VISUAL_FOLDERS;
+            visualFolders = ALL_VISUAL_FOLDERS;
         }
         visualMode = data.getSafeString("visualMode", visualMode, false);
         funnyBuggedSwap = data.getBoolean("funnyBuggedSwap", funnyBuggedSwap, false);
