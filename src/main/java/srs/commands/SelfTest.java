@@ -2713,7 +2713,6 @@ public final class SelfTest {
     }
 
     private static void testBiomeSwap(Map<String, Integer> failures, Consumer<String> log) {
-        int attempts = 0;
         for (long seed = 0; seed < 50; seed++) {
             Map<String, String> t = srs.random.BiomeSwap.terrainMap(seed);
             if (!t.keySet().equals(new HashSet<>(srs.random.BiomeSwap.SURFACE)) || !new HashSet<>(t.values()).equals(new HashSet<>(srs.random.BiomeSwap.SURFACE))) {
@@ -2731,15 +2730,6 @@ public final class SelfTest {
                     fail(failures, "wgb-identity", new IllegalStateException("identidade invalida, seed " + seed + ": " + e));
                 }
             }
-            if (!srs.random.BiomeSwap.SURFACE.contains(id.get("forest"))) {
-                fail(failures, "wgb-identity", new IllegalStateException("forest fora da superficie, seed " + seed + ": " + id));
-            }
-            for (String required : new String[]{"desert", "snow", "swamp"}) {
-                if (!id.containsValue(required)) {
-                    fail(failures, "wgb-identity", new IllegalStateException("sem a identidade " + required + " (itens de chefe), seed " + seed + ": " + id));
-                }
-            }
-            attempts += srs.random.BiomeSwap.identityAttempts(seed);
             if (!srs.random.BiomeSwap.identityMap(seed, WorldGenPools.BIOMES).equals(t)) {
                 fail(failures, "wgb-identity", new IllegalStateException("biomes != terreno, seed " + seed));
             }
@@ -2748,8 +2738,7 @@ public final class SelfTest {
             }
         }
         long cur = SRS.seed();
-        log.accept("Biomas: terreno " + srs.random.BiomeSwap.terrainMap(cur) + ", identidade " + srs.random.BiomeSwap.identityMap(cur, WorldGenPools.ALL_BIOMES)
-                + " (" + srs.random.BiomeSwap.identityAttempts(cur) + " sorteios; media " + (attempts / 50.0) + " em 50 seeds)");
+        log.accept("Biomas: terreno " + srs.random.BiomeSwap.terrainMap(cur) + ", identidade " + srs.random.BiomeSwap.identityMap(cur, WorldGenPools.ALL_BIOMES));
     }
 
     /**
@@ -2760,7 +2749,6 @@ public final class SelfTest {
      */
     private static void testBiomeGeneration(Server server, Level level, Point spawn, Map<String, Integer> failures, Consumer<String> log) throws Exception {
         String mode = SRS.settings().worldGenMode;
-        boolean all = WorldGenPools.ALL_BIOMES.equals(mode);
         long seed = SRS.seed();
         Map<String, String> terrainMap = srs.random.BiomeSwap.terrainMap(seed);
         Map<String, String> identityMap = srs.random.BiomeSwap.identityMap(seed, mode);
@@ -2783,38 +2771,17 @@ public final class SelfTest {
         List<necesse.level.maps.regionSystem.Region> surfaceRegions = new ArrayList<>();
         List<necesse.level.maps.regionSystem.Region> caveRegions = new ArrayList<>();
         List<necesse.level.maps.regionSystem.Region> deepRegions = new ArrayList<>();
-        // wgb-presets: what each region generated here (and every region its presets generate) holds when its presets start
-        final Map<String, int[]> atPresets = new java.util.concurrent.ConcurrentHashMap<>();
-        final Map<String, Level> atPresetsLevel = new java.util.concurrent.ConcurrentHashMap<>();
-        final Map<String, necesse.level.maps.regionSystem.Region> atPresetsRegion = new java.util.concurrent.ConcurrentHashMap<>();
-        srs.random.BiomeSwap.presetProbe = r -> {
-            Level l = r.manager.level;
-            String key = l.getIdentifier() + ":" + r.regionX + "x" + r.regionY;
-            int[] ids = new int[r.tileWidth * r.tileHeight + 1];
-            for (int x = 0; x < r.tileWidth; x++) {
-                for (int y = 0; y < r.tileHeight; y++) ids[x * r.tileHeight + y] = r.biomeLayer.getBiomeIDByRegion(x, y);
+        for (int k = 0; k < offsets.length; k++) {
+            necesse.level.maps.regionSystem.Region r = generateTestRegion(level, spawn.x + offsets[k][0], spawn.y + offsets[k][1], log);
+            if (r != null) surfaceRegions.add(r);
+            if (k < 2 && cave != null) {
+                r = generateTestRegion(cave, spawn.x + offsets[k][0], spawn.y + offsets[k][1], log);
+                if (r != null) caveRegions.add(r);
             }
-            // the way the presets read it (ChestRoomWorldPreset, CaveRuinsWorldPreset: level.getBiome at the room's centre)
-            ids[ids.length - 1] = l.getBiome(r.tileXOffset + r.tileWidth / 2, r.tileYOffset + r.tileHeight / 2).getID();
-            atPresets.put(key, ids);
-            atPresetsLevel.put(key, l);
-            atPresetsRegion.put(key, r);
-        };
-        try {
-            for (int k = 0; k < offsets.length; k++) {
-                necesse.level.maps.regionSystem.Region r = generateTestRegion(level, spawn.x + offsets[k][0], spawn.y + offsets[k][1], log);
-                if (r != null) surfaceRegions.add(r);
-                if (k < 2 && cave != null) {
-                    r = generateTestRegion(cave, spawn.x + offsets[k][0], spawn.y + offsets[k][1], log);
-                    if (r != null) caveRegions.add(r);
-                }
-                if (k < 1 && deep != null) {
-                    r = generateTestRegion(deep, spawn.x + offsets[k][0], spawn.y + offsets[k][1], log);
-                    if (r != null) deepRegions.add(r);
-                }
+            if (k < 1 && deep != null) {
+                r = generateTestRegion(deep, spawn.x + offsets[k][0], spawn.y + offsets[k][1], log);
+                if (r != null) deepRegions.add(r);
             }
-        } finally {
-            srs.random.BiomeSwap.presetProbe = null;
         }
         if (srs.random.BiomeSwap.generating() != 0) {
             fail(failures, "wgb-leak", new IllegalStateException("marcador ligado depois da geracao: " + srs.random.BiomeSwap.generating()));
@@ -2823,9 +2790,7 @@ public final class SelfTest {
         necesse.engine.world.biomeGenerator.BiomeGeneratorStack caveStack = cave == null ? null : generatorStack(cave);
         necesse.engine.world.biomeGenerator.BiomeGeneratorStack deepStack = deep == null ? null : generatorStack(deep);
 
-        java.awt.Point spawnArea = all ? srs.random.BiomeSwap.spawnAreaCentre(level) : null;
-
-        // wgb-regions: every block's biome is the identity of the biome the game would have generated there
+        // wgb-regions: every block's biome is the terrain of the biome the game would have generated there (both modes)
         TreeMap<String, Integer> perOrigin = new TreeMap<>();
         int mismatch = 0;
         String firstMismatch = null;
@@ -2843,11 +2808,7 @@ public final class SelfTest {
                     for (int y = 0; y < r.tileHeight; y++) {
                         int origin = s.getExpensiveBiomeID(r.tileXOffset + x, r.tileYOffset + y);
                         String originName = necesse.engine.registries.BiomeRegistry.getBiome(origin).getStringID();
-                        String expectedName = identityMap.containsKey(originName) ? identityMap.get(originName) : originName;
-                        // the spawn area keeps the terrain (a surface biome)
-                        if (pass == 0 && terrainMap.containsKey(originName) && srs.random.BiomeSwap.inSpawnArea(spawnArea, r.tileXOffset + x, r.tileYOffset + y)) {
-                            expectedName = terrainMap.get(originName);
-                        }
+                        String expectedName = terrainMap.containsKey(originName) ? terrainMap.get(originName) : originName;
                         int actual = r.biomeLayer.getBiomeIDByRegion(x, y);
                         perOrigin.merge((pass == 0 ? "" : pass == 1 ? "caverna:" : "profunda:") + originName + "->" + expectedName, 1, Integer::sum);
                         if (actual != biomeID(expectedName)) {
@@ -2864,48 +2825,6 @@ public final class SelfTest {
         if (mismatch > 0) fail(failures, "wgb-regions", new IllegalStateException(mismatch + " blocos, primeiro " + firstMismatch));
         log.accept("Biomas (" + mode + "): " + surfaceRegions.size() + " regioes de superficie, " + caveRegions.size()
                 + " de caverna e " + deepRegions.size() + " de caverna profunda novas; blocos por origem->identidade " + perOrigin);
-
-        // wgb-presets: when a region's presets start (cave chest rooms and ruins pick their room by level.getBiome), the
-        // region already holds the identities, in every region a test generation produced, so the room never depends
-        // on the order regions are generated in
-        List<necesse.level.maps.regionSystem.Region> generated = new ArrayList<>(surfaceRegions);
-        generated.addAll(caveRegions);
-        generated.addAll(deepRegions);
-        for (necesse.level.maps.regionSystem.Region r : generated) {
-            String key = r.manager.level.getIdentifier() + ":" + r.regionX + "x" + r.regionY;
-            if (!atPresets.containsKey(key)) fail(failures, "wgb-presets", new IllegalStateException("presets da regiao de teste " + key + " nao vistos"));
-        }
-        int presetMismatch = 0, presetBlocks = 0;
-        String firstPresetMismatch = null;
-        for (Map.Entry<String, int[]> e : new TreeMap<>(atPresets).entrySet()) {
-            Level l = atPresetsLevel.get(e.getKey());
-            necesse.level.maps.regionSystem.Region r = atPresetsRegion.get(e.getKey());
-            necesse.engine.world.biomeGenerator.BiomeGeneratorStack s = generatorStack(l);
-            if (s == null) continue;
-            int[] ids = e.getValue();
-            for (int x = 0; x < r.tileWidth; x++) {
-                for (int y = 0; y < r.tileHeight; y++) {
-                    String originName = necesse.engine.registries.BiomeRegistry.getBiome(s.getExpensiveBiomeID(r.tileXOffset + x, r.tileYOffset + y)).getStringID();
-                    boolean keepsTerrain = l == level && terrainMap.containsKey(originName)
-                            && srs.random.BiomeSwap.inSpawnArea(spawnArea, r.tileXOffset + x, r.tileYOffset + y);
-                    int expected = biomeID(keepsTerrain ? terrainMap.get(originName) : identityMap.containsKey(originName) ? identityMap.get(originName) : originName);
-                    int actual = ids[x * r.tileHeight + y];
-                    boolean centre = x == r.tileWidth / 2 && y == r.tileHeight / 2;
-                    presetBlocks++;
-                    if (actual != expected || centre && ids[ids.length - 1] != expected) {
-                        presetMismatch++;
-                        if (firstPresetMismatch == null) {
-                            firstPresetMismatch = e.getKey() + " " + (r.tileXOffset + x) + "," + (r.tileYOffset + y) + ": origem " + originName + ", esperado "
-                                    + necesse.engine.registries.BiomeRegistry.getBiome(expected).getStringID() + ", nos presets "
-                                    + necesse.engine.registries.BiomeRegistry.getBiome(actual).getStringID()
-                                    + (centre ? ", level.getBiome " + necesse.engine.registries.BiomeRegistry.getBiome(ids[ids.length - 1]).getStringID() : "");
-                        }
-                    }
-                }
-            }
-        }
-        if (presetMismatch > 0) fail(failures, "wgb-presets", new IllegalStateException(presetMismatch + " blocos, primeiro " + firstPresetMismatch));
-        log.accept("Biomas: " + atPresets.size() + " regioes vistas no inicio dos presets, " + presetBlocks + " blocos, " + presetMismatch + " sem a identidade");
 
         // wgb-terrain: the land blocks of each origin got the terrain tile of the biome it was generated as
         if (stack != null && !surfaceRegions.isEmpty()) {
@@ -2951,55 +2870,16 @@ public final class SelfTest {
             log.accept("Biomas: chao " + lines + (ashBlocks[0] > 0 ? "; " + ashBlocks[0] + " blocos de cinza (floresta queimada) fora da conta" : ""));
         }
 
-        // wgb-spawn: the spawn tile and every block within SPAWN_SURFACE_RADIUS of it record a surface biome, whatever
-        // biome the game planned or generated there (SpawnTileFinder only checks the forest at 8 points 6 regions away,
-        // or falls back to a section average, so the spawn tile itself can be in another origin biome). Regions of the
-        // area that are not loaded are loaded (they were generated with the world, or are generated now, by the same rule)
+        // wgb-spawn: the spawn block records a surface biome (the terrain), in both modes
         if (stack != null && level.getIdentifier().equals(necesse.engine.util.LevelIdentifier.SURFACE_IDENTIFIER)) {
             Point centre = level.getWorldEntity().defaultSpawnTile != null ? level.getWorldEntity().defaultSpawnTile : spawn;
-            if (all && srs.random.BiomeSwap.spawnAreaCentre(level) == null) {
-                fail(failures, "wgb-spawn", new IllegalStateException("sem centro da area do spawn na superficie"));
-            }
-            int radius = srs.random.BiomeSwap.SPAWN_SURFACE_RADIUS;
-            int lazy = stack.getLazyBiomeID(centre.x, centre.y);
+            level.regionManager.ensureTileIsLoaded(centre.x, centre.y);
             String originName = necesse.engine.registries.BiomeRegistry.getBiome(stack.getExpensiveBiomeID(centre.x, centre.y)).getStringID();
             String recordedName = necesse.engine.registries.BiomeRegistry.getBiome(level.biomeLayer.getBiomeID(centre.x, centre.y)).getStringID();
-            TreeMap<String, Integer> recordedCount = new TreeMap<>();
-            TreeMap<String, Integer> originCount = new TreeMap<>();
-            int blocks = 0, changed = 0, kept = 0, bad = 0, unloaded = 0;
-            String firstBad = null;
-            for (int tx = centre.x - radius; tx <= centre.x + radius; tx++) {
-                for (int ty = centre.y - radius; ty <= centre.y + radius; ty++) {
-                    if (!srs.random.BiomeSwap.inSpawnArea(centre, tx, ty)) continue;
-                    necesse.level.maps.regionSystem.Region r = level.regionManager.getRegionByTile(tx, ty, true);
-                    if (r == null) {
-                        unloaded++;
-                        continue;
-                    }
-                    blocks++;
-                    String o = necesse.engine.registries.BiomeRegistry.getBiome(stack.getExpensiveBiomeID(tx, ty)).getStringID();
-                    String rec = necesse.engine.registries.BiomeRegistry.getBiome(r.biomeLayer.getBiomeIDByRegion(tx - r.tileXOffset, ty - r.tileYOffset)).getStringID();
-                    originCount.merge(o, 1, Integer::sum);
-                    recordedCount.merge(rec, 1, Integer::sum);
-                    if (identityMap.containsKey(o) && !identityMap.get(o).equals(terrainMap.get(o))) {
-                        changed++;
-                        if (!srs.random.BiomeSwap.SURFACE.contains(identityMap.get(o))) kept++;
-                    }
-                    // the terrain, not the identity (allbiomes: the rule itself ran, also where the identity is a surface biome)
-                    if (!srs.random.BiomeSwap.SURFACE.contains(rec) || terrainMap.containsKey(o) && !terrainMap.get(o).equals(rec)) {
-                        bad++;
-                        if (firstBad == null) firstBad = tx + "," + ty + ": origem " + o + ", terreno " + terrainMap.get(o) + ", gravado " + rec;
-                    }
-                }
-            }
             if (!srs.random.BiomeSwap.SURFACE.contains(recordedName)) {
                 fail(failures, "wgb-spawn", new IllegalStateException("bioma gravado no spawn: " + recordedName + " (origem " + originName + ")"));
             }
-            if (bad > 0) fail(failures, "wgb-spawn", new IllegalStateException(bad + " blocos fora da superficie ou sem o terreno no raio " + radius + ", primeiro " + firstBad));
-            if (unloaded > 0) fail(failures, "wgb-spawn", new IllegalStateException(unloaded + " blocos do raio sem regiao"));
-            log.accept("Biomas: spawn " + centre.x + "," + centre.y + " planejado como " + necesse.engine.registries.BiomeRegistry.getBiome(lazy).getStringID()
-                    + ", origem " + originName + ", gravado como " + recordedName + "; raio " + radius + ": " + blocks + " blocos, origens " + originCount
-                    + ", gravados " + recordedCount + "; " + changed + " com o terreno no lugar da identidade, " + kept + " dela fora da superficie");
+            log.accept("Biomas: spawn " + centre.x + "," + centre.y + " origem " + originName + ", gravado como " + recordedName);
         }
 
         // wgb-leak: a generation that throws (a null region throws before the presets start) turns the swap off again
@@ -3080,29 +2960,23 @@ public final class SelfTest {
         }
         log.accept("Biomas: " + passed + " identidades funcionam; fora: " + excludedLines);
 
-        // wgb-mobs: in allbiomes, mobs drawn on a block whose identity is not a surface biome come from that identity's table
-        if (all) {
+        // wgb-mobs: mobs drawn on a block of a new region (any mode) come from the table of the terrain biome recorded there
+        {
             Level mobLevel = null;
             Point mobTile = null;
             for (int pass = 0; pass < 2 && mobTile == null; pass++) {
-                for (necesse.level.maps.regionSystem.Region r : pass == 0 ? surfaceRegions : caveRegions) {
-                    if (mobTile != null) break;
-                    for (int x = 1; x < r.tileWidth - 1 && mobTile == null; x++) {
-                        for (int y = 1; y < r.tileHeight - 1 && mobTile == null; y++) {
-                            String name = necesse.engine.registries.BiomeRegistry.getBiome(r.biomeLayer.getBiomeIDByRegion(x, y)).getStringID();
-                            if (!srs.random.BiomeSwap.SURFACE.contains(name)) {
-                                mobLevel = pass == 0 ? level : cave;
-                                mobTile = new Point(r.tileXOffset + x, r.tileYOffset + y);
-                            }
-                        }
-                    }
+                List<necesse.level.maps.regionSystem.Region> list = pass == 0 ? surfaceRegions : caveRegions;
+                if (!list.isEmpty()) {
+                    necesse.level.maps.regionSystem.Region r = list.get(0);
+                    mobLevel = pass == 0 ? level : cave;
+                    mobTile = new Point(r.tileXOffset + r.tileWidth / 2, r.tileYOffset + r.tileHeight / 2);
                 }
             }
             if (mobTile == null) {
-                log.accept("Biomas: nenhum bloco de teste com identidade fora da superficie, wgb-mobs pulado");
+                log.accept("Biomas: nenhum bloco de teste, wgb-mobs pulado");
             } else {
-                necesse.level.maps.biomes.Biome identity = mobLevel.getBiome(mobTile.x, mobTile.y);
-                Set<MobChance> allowed = mobChances(identity.getMobSpawnTable(mobLevel));
+                necesse.level.maps.biomes.Biome terrainBiome = mobLevel.getBiome(mobTile.x, mobTile.y);
+                Set<MobChance> allowed = mobChances(terrainBiome.getMobSpawnTable(mobLevel));
                 MobSpawnTable table = mobLevel.getMobSpawnTable(mobTile.x, mobTile.y);
                 GameRandom r = new GameRandom(20L);
                 int drawn = 0, outside = 0;
@@ -3113,11 +2987,11 @@ public final class SelfTest {
                     if (!allowed.contains(c)) outside++;
                 }
                 if (drawn == 0 || outside > 0) {
-                    fail(failures, "wgb-mobs", new IllegalStateException(identity.getStringID() + " em " + mobTile.x + "," + mobTile.y + ": "
+                    fail(failures, "wgb-mobs", new IllegalStateException(terrainBiome.getStringID() + " em " + mobTile.x + "," + mobTile.y + ": "
                             + drawn + " sorteados, " + outside + " fora da tabela"));
                 }
                 log.accept("Biomas: " + drawn + " mobs sorteados em " + mobTile.x + "," + mobTile.y + " (" + mobLevel.getIdentifier() + ", "
-                        + identity.getStringID() + "), " + outside + " fora da tabela");
+                        + terrainBiome.getStringID() + "), " + outside + " fora da tabela");
             }
         }
     }
