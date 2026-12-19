@@ -142,18 +142,25 @@ public final class ExtraAIAssign {
                 continue;
             }
             if (template == null) continue;
-            if (kindOf(template) == Kind.NONE) {
-                never.add(id);
-                continue;
+            // A level-less template of a modded mob may throw in isBoss/canTakeDamage/getSpeed: that type gets no AI
+            try {
+                Kind kind = kindOf(template);
+                if (kind == Kind.NONE) {
+                    never.add(id);
+                    continue;
+                }
+                boolean moves = movementCompatible(template);
+                String ai = pick(id, template, mode, marked);
+                if (!moves) still.add(id);
+                if (ai == null) continue;
+                int numeric = MobRegistry.getMobID(id);
+                if (numeric < 0 || numeric >= out.length) continue;
+                out[numeric] = (byte) ExtraAICatalog.IDS.indexOf(ai);
+                npcOut[numeric] = kind == Kind.NPC;
+                assigned.put(id, ai);
+            } catch (Throwable t) {
+                SRS.warn("IAs extras: " + id + " ficou sem IA extra, o molde lancou " + t);
             }
-            if (!movementCompatible(template)) still.add(id);
-            String ai = pick(id, template, mode, marked);
-            if (ai == null) continue;
-            int numeric = MobRegistry.getMobID(id);
-            if (numeric < 0 || numeric >= out.length) continue;
-            out[numeric] = (byte) ExtraAICatalog.IDS.indexOf(ai);
-            npcOut[numeric] = kindOf(template) == Kind.NPC;
-            assigned.put(id, ai);
         }
         npcType = npcOut;
         typeAI = out;

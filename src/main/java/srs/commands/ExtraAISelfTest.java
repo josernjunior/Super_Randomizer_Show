@@ -18,6 +18,13 @@ import necesse.engine.registries.TileRegistry;
 import necesse.entity.mobs.GameDamage;
 import necesse.entity.mobs.Mob;
 import necesse.entity.mobs.MobWasHitEvent;
+import necesse.entity.mobs.ai.behaviourTree.AINode;
+import necesse.entity.mobs.ai.behaviourTree.AINodeResult;
+import necesse.entity.mobs.ai.behaviourTree.BehaviourTreeAI;
+import necesse.entity.mobs.ai.behaviourTree.Blackboard;
+import necesse.entity.mobs.ai.behaviourTree.trees.ItemAttackerChaserAINode;
+import necesse.entity.mobs.ai.behaviourTree.util.AIMover;
+import necesse.entity.mobs.friendly.human.HumanMob;
 import necesse.entity.mobs.buffs.staticBuffs.Buff;
 import necesse.entity.mobs.mobMovement.MobMovement;
 import necesse.entity.mobs.mobMovement.MobMovementLevelPos;
@@ -93,12 +100,13 @@ final class ExtraAISelfTest {
             attempt(failures, "xai-warcry", () -> testWarCry(level, x, y, failures, log));
             attempt(failures, "xai-blazingtrail", () -> testBlazingTrail(level, x, y, failures, log));
             attempt(failures, "xai-npc-friendly", () -> testNpcFriendly(level, x, y, failures, log));
-            attempt(failures, "xai-npc", () -> testNpc(level, x, y, failures, log));
             attempt(failures, "xai-hook-spawn", () -> testHookSpawn(level, x, y, failures, log));
             // The snapshot is taken before any block changes, so the finally always puts back whatever was cleared
             Blocks arena = new Blocks(level, tile.x - 10, tile.y - 8, 24, 17);
             try {
                 clearArena(level, arena, log);
+                // On the cleared arena: in one world an object or water at the spawn kept every NPC type from aiming at the zombie
+                attempt(failures, "xai-npc", () -> testNpc(level, x, y, failures, log));
                 attempt(failures, "xai-quantumhopper", () -> testQuantumHopper(level, x, y, failures, log));
                 attempt(failures, "xai-runawaybull", () -> testRunawayBull(level, x, y, failures, log));
                 attempt(failures, "xai-strategiccoward", () -> testStrategicCoward(level, x, y, failures, log));
@@ -111,6 +119,7 @@ final class ExtraAISelfTest {
                 attempt(failures, "xai-hitandrun", () -> testHitAndRun(level, x, y, failures, log));
                 attempt(failures, "xai-safe-move", () -> testSafeMove(level, tile, x, y, failures, log));
                 attempt(failures, "xai-npc-idle", () -> testNpcIdle(level, x, y, failures, log));
+                attempt(failures, "xai-practice", () -> testPractice(level, x, y, failures, log));
                 attempt(failures, "xai-target-gone", () -> testTargetGone(level, x, y, failures, log));
                 attempt(failures, "xai-brainsucker-stop", () -> testBrainSuckerStop(level, x, y, failures, log));
                 attempt(failures, "xai-steer-packets", () -> testSteerPackets(level, x, y, failures, log));
@@ -518,7 +527,7 @@ final class ExtraAISelfTest {
         check(failures, false, "xai-stubbornmule: nenhum mob de teste com empurrao");
     }
 
-    private static void testNineLives(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+    private static void testNineLives(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) throws Exception {
         Mob zombie = null;
         Mob human = null;
         try {
@@ -541,6 +550,44 @@ final class ExtraAISelfTest {
             check(failures, dead, "xai-ninelives: o segundo golpe letal nao matou");
         } finally {
             removeAll(zombie, human);
+        }
+        // A scripted death without attacker (an egg hatching, a portal closing): setHealth(0) kills it, nothing is spent
+        Mob scripted = null;
+        try {
+            scripted = spawn(level, "zombie", x, y);
+            ExtraAIRuntime.force(scripted, "ninelives");
+            scripted.setHealth(0);
+            boolean dead = scripted.removed();
+            State s = ExtraAIRuntime.state(scripted);
+            boolean spent = s != null && (s.used || s.pendingRevive);
+            log.accept("IAs extras: Sete Vidas com setHealth(0) sem atacante: " + (dead ? "morreu" : "NAO morreu") + ", vida gasta " + spent);
+            check(failures, dead && !spent, "xai-ninelives: setHealth(0) sem atacante: morreu " + dead + ", vida gasta " + spent);
+        } finally {
+            removeAll(scripted);
+        }
+        // A lethal health the game refuses (canTakeDamage false: a static mob) never arms the revive
+        Mob still = null;
+        Mob attacker = null;
+        try {
+            still = spawn(level, "zombie", x, y);
+            attacker = spawn(level, "human", x + 96, y);
+            ExtraAIRuntime.force(still, "ninelives");
+            java.lang.reflect.Field isStatic = Mob.class.getDeclaredField("isStatic");
+            isStatic.setAccessible(true);
+            int before = still.getHealth();
+            isStatic.setBoolean(still, true);
+            try {
+                still.setHealthHidden(0, 0.0F, 0.0F, attacker);
+            } finally {
+                isStatic.setBoolean(still, false);
+            }
+            State s = ExtraAIRuntime.state(still);
+            boolean spent = s != null && (s.used || s.pendingRevive);
+            boolean same = !still.removed() && still.getHealth() == before;
+            log.accept("IAs extras: Sete Vidas com vida letal recusada (mob estatico): vida igual " + same + ", vida gasta " + spent);
+            check(failures, same && !spent, "xai-ninelives: vida letal recusada: vida igual " + same + ", vida gasta " + spent);
+        } finally {
+            removeAll(still, attacker);
         }
     }
 
@@ -1519,6 +1566,98 @@ final class ExtraAISelfTest {
             }
         }
         log.accept("IAs extras: NPC sem combate com cada IA de movimento por 200 ticks: " + changed + " mudaram");
+    }
+
+    /** A tree that does nothing: the tick of a {@link BehaviourTreeAI} built on it only runs the hook. */
+    private static final class IdleNode extends AINode<Mob> {
+        @Override
+        protected void onRootSet(AINode<Mob> root, Mob mob, Blackboard<Mob> blackboard) {
+        }
+
+        @Override
+        public void init(Mob mob, Blackboard<Mob> blackboard) {
+        }
+
+        @Override
+        public AINodeResult tick(Mob mob, Blackboard<Mob> blackboard) {
+            return AINodeResult.SUCCESS;
+        }
+    }
+
+    private static final String[] PRACTICE_AIS = {"pebbleshower", "hyperactive", "runawaybull"};
+
+    /**
+     * A settler practicing on a training dummy ticks a second BehaviourTreeAI of its own (PracticeOnDummyTileLevelJob)
+     * whose target is the dummy. Ticked through such an AI (one doing nothing, then the job's own tree), a town NPC with
+     * a forced AI creates nothing, keeps its movement and position, gets no mod buff and its AI counts no tick. The
+     * hook's body run once with that blackboard does act, so the dummy would count as a target.
+     */
+    private static void testPractice(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        StringBuilder summary = new StringBuilder();
+        for (String ai : PRACTICE_AIS) {
+            Mob npc = null;
+            Mob dummy = null;
+            try {
+                npc = spawn(level, "human", x, y);
+                dummy = spawn(level, "trainingdummy", x + 96, y);
+                ExtraAIRuntime.force(npc, ai);
+                MobMovementLevelPos movement = original(npc);
+                float px = npc.x;
+                float py = npc.y;
+                long projectiles = level.entityManager.projectiles.stream().count();
+                long events = level.entityManager.events.stream().count();
+                BehaviourTreeAI<Mob> practice = new BehaviourTreeAI<Mob>(npc, new IdleNode());
+                for (int t = 0; t < 100; t++) {
+                    practice.blackboard.put("currentTarget", dummy);
+                    practice.tick();
+                }
+                List<String> buffs = new ArrayList<String>();
+                for (Buff b : modBuffs()) if (has(npc, b)) buffs.add(b.getStringID());
+                boolean same = npc.x == px && npc.y == py && npc.getCurrentMovement() == movement;
+                boolean created = level.entityManager.projectiles.stream().count() != projectiles || level.entityManager.events.stream().count() != events;
+                State s = ExtraAIRuntime.state(npc);
+                int ticks = s == null ? -1 : s.ticks;
+                check(failures, same && buffs.isEmpty() && !created && ticks == 0, "xai-practice: " + ai + " no treino: igual " + same + ", buffs " + buffs
+                        + ", criou " + created + ", ticks da IA " + ticks);
+                // Control: the hook's body with the practice blackboard (as before the fix) acts against the dummy
+                ExtraAIRuntime.afterAITick(npc, practice.blackboard);
+                boolean acted = (level.entityManager.projectiles.stream().count() != projectiles || level.entityManager.events.stream().count() != events)
+                        || npc.getCurrentMovement() != movement;
+                for (Buff b : modBuffs()) if (has(npc, b)) acted = true;
+                int after = s == null ? -1 : s.ticks;
+                check(failures, acted && after == 1, "xai-practice: " + ai + " com o alvo do treino no corpo do gancho: agiu " + acted + ", ticks " + after
+                        + " (o teste nao prova nada)");
+                summary.append(ai).append(": treino igual ").append(same).append(", buffs ").append(buffs).append(", criou ").append(created)
+                        .append(", ticks ").append(ticks).append(", controle agiu ").append(acted).append("; ");
+            } finally {
+                removeOwnedProjectiles(level, npc);
+                removeAll(npc, dummy);
+            }
+        }
+        // The job's own tree (ItemAttackerChaserAINode, the settler's own weapon attacks): still no stone and no AI tick
+        Mob npc = null;
+        Mob dummy = null;
+        try {
+            npc = spawn(level, "human", x, y);
+            dummy = spawn(level, "trainingdummy", x + 96, y);
+            ExtraAIRuntime.force(npc, "pebbleshower");
+            HumanMob human = (HumanMob) npc;
+            BehaviourTreeAI<HumanMob> practice = new BehaviourTreeAI<HumanMob>(human, new ItemAttackerChaserAINode<HumanMob>(), new AIMover(HumanMob.humanPathIterations));
+            for (int t = 0; t < 100; t++) {
+                practice.blackboard.put("currentTarget", dummy);
+                practice.tick();
+            }
+            final Mob owner = npc;
+            long stones = level.entityManager.projectiles.stream().filter(p -> p.getOwner() == owner && "stone".equals(p.getStringID())).count();
+            State s = ExtraAIRuntime.state(npc);
+            int ticks = s == null ? -1 : s.ticks;
+            summary.append("arvore do trabalho: ").append(stones).append(" pedras, ticks ").append(ticks);
+            check(failures, stones == 0 && ticks == 0, "xai-practice: com a arvore do trabalho " + stones + " pedras, ticks da IA " + ticks);
+        } finally {
+            removeOwnedProjectiles(level, npc);
+            removeAll(npc, dummy);
+        }
+        log.accept("IAs extras: NPC treinando no boneco: " + summary);
     }
 
     /** Each movement AI with its effect started, then the target removed: the effect ends, nothing throws, the mob fits. */

@@ -11,6 +11,10 @@ import necesse.level.maps.LevelObjectHit;
  * hits is the game's own rule for an event with an owner ({@code canBeTargeted} from the owner's side, in
  * {@code GameUtils.streamTargets}), so a town NPC's fire never hurts a player or another settler. Registered in
  * {@code init} on server and client, whatever the settings.
+ * <p>
+ * Unlike the Phoenix Feather's fire it never runs without its owner ({@code allowNullOwner = false}): an ownerless
+ * event hits anyone, and a client that can't find the NPC would hit its own player with it.
+ * {@code MobAbilityLevelEvent.init} then ends it (with the game's own warning, like any owned event).
  */
 public class ExtraAIGroundFireEvent extends PhoenixFeatherGroundFireEvent {
 
@@ -20,10 +24,19 @@ public class ExtraAIGroundFireEvent extends PhoenixFeatherGroundFireEvent {
 
     /** Used by the registry and when read from a packet. */
     public ExtraAIGroundFireEvent() {
+        this.allowNullOwner = false;
     }
 
     public ExtraAIGroundFireEvent(Mob owner, int x, int y, GameRandom uniqueIDRandom, GameDamage damage) {
         super(owner, x, y, uniqueIDRandom, damage);
+        this.allowNullOwner = false;
+    }
+
+    @Override
+    public void init() {
+        super.init();
+        // Without an owner super.init already ended it, but the Phoenix Feather's init adds its particle after that
+        if (owner == null) over();
     }
 
     @Override

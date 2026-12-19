@@ -14,6 +14,7 @@ import necesse.entity.mobs.Attacker;
 import necesse.entity.mobs.GameDamage;
 import necesse.entity.mobs.Mob;
 import necesse.entity.mobs.MobWasHitEvent;
+import necesse.entity.mobs.ai.behaviourTree.BehaviourTreeAI;
 import necesse.entity.mobs.ai.behaviourTree.Blackboard;
 import necesse.entity.mobs.buffs.ActiveBuff;
 import necesse.entity.mobs.buffs.staticBuffs.Buff;
@@ -24,9 +25,10 @@ import srs.random.MobDamageRandomizer;
 
 /**
  * 1.3 - Extra AIs at runtime: a layer over the original AI, never in its place. The hook on exit of
- * {@code BehaviourTreeAI.tick()} (server only) runs the mob's {@link Behaviour} with the target the original AI chose;
- * hits, lethal health, death and knockback reach it through thin patches. Per mob data ({@link State}) is in memory
- * only. A behaviour that throws is turned off for that mob and logged once per AI.
+ * {@code BehaviourTreeAI.tick()} (server only, the mob's own {@code mob.ai} only) runs the mob's {@link Behaviour}
+ * with the target the original AI chose; hits, lethal health, death and knockback reach it through thin patches.
+ * Per mob data ({@link State}) is in memory only. A behaviour that throws is turned off for that mob and logged once
+ * per AI.
  */
 public final class ExtraAIRuntime {
 
@@ -176,11 +178,32 @@ public final class ExtraAIRuntime {
     }
 
     /**
-     * Enter of BehaviourTreeAI.tick(): for a mob a movement AI steered last tick, remembers whether a movement packet
+     * Whether this AI is the mob's own ({@code mob.ai}). A settler practicing on a training dummy
+     * ({@code PracticeOnDummyTileLevelJob}) ticks a second {@code BehaviourTreeAI} of its own, inside its real AI's
+     * tick, targeting the dummy: the extra AI never runs for that one, so it neither fights the dummy nor ticks twice.
+     */
+    private static boolean ownAI(BehaviourTreeAI<?> ai) {
+        return ai != null && ai.mob != null && ai == ai.mob.ai;
+    }
+
+    /** Enter of BehaviourTreeAI.tick(): {@link #beforeAITick(Mob)} for the mob's own AI only. */
+    public static void beforeAITick(BehaviourTreeAI<?> ai) {
+        if (ownAI(ai)) beforeAITick(ai.mob);
+    }
+
+    /** Exit of BehaviourTreeAI.tick(): {@link #afterAITick(Mob, Blackboard)} for the mob's own AI only. */
+    public static void afterAITick(BehaviourTreeAI<?> ai) {
+        if (ownAI(ai)) afterAITick(ai.mob, ai.blackboard);
+    }
+
+    /**
+     * Enter of the mob's own AI tick: for a mob a movement AI steered last tick, remembers whether a movement packet
      * was already due before the original AI runs (such a packet is never dropped, see {@link #settlePacket}).
      */
-    public static void beforeAITick(Mob mob) {
+    static void beforeAITick(Mob mob) {
         if (mob == null || PACKET == null) return;
+        // A mob without extra AI (every mob while the feature is off) never reads the synchronized state map
+        if (!anyForced && ExtraAIAssign.typeAI(mob) == null) return;
         State s = STATES.get(mob);
         if (s == null || s.overlayTick != s.ticks) return;
         try {
@@ -206,7 +229,7 @@ public final class ExtraAIRuntime {
         }
     }
 
-    /** Exit of BehaviourTreeAI.tick(): the original AI ran; runs the extra AI with its target. */
+    /** Exit of the mob's own AI tick: the original AI ran; runs the extra AI with its target. Public for the self test. */
     public static void afterAITick(Mob mob, Blackboard<?> bb) {
         if (mob == null) return;
         String id = aiOf(mob);
@@ -347,9 +370,14 @@ public final class ExtraAIRuntime {
         }
     }
 
-    /** Enter of Mob.setHealthHidden: a lethal health on the server may be changed by the extra AI (Nine Lives). */
-    public static int beforeLethal(Mob mob, int health, boolean fromNetworkUpdate) {
-        if (health > 0 || fromNetworkUpdate || mob == null) return health;
+    /**
+     * Enter of Mob.setHealthHidden: a lethal health on the server may be changed by the extra AI (Nine Lives). Only
+     * for a death someone caused (an attacker) that the game will apply ({@code canTakeDamage}, the method's own
+     * check): scripted deaths without attacker (an egg hatching, the Void Wizard's death transition, a portal
+     * closing) stay as they are.
+     */
+    public static int beforeLethal(Mob mob, int health, Attacker attacker, boolean fromNetworkUpdate) {
+        if (health > 0 || fromNetworkUpdate || mob == null || attacker == null || !mob.canTakeDamage()) return health;
         String id = aiOf(mob);
         Behaviour b = behaviour(id);
         if (b == null || !mob.isServer() || mob.getHealth() <= 0) return health;
