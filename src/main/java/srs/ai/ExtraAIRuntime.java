@@ -172,7 +172,7 @@ public final class ExtraAIRuntime {
         if (s.disabled) return;
         s.ticks++;
         s.inCombat = target != null;
-        s.lastTarget = target;
+        s.setLastTarget(target);
         try {
             if (s.pendingRevive) ReactiveBehaviours.revive(mob, s);
             if (testThrow) throw new TestFault();

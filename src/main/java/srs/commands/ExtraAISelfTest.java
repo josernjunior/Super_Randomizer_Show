@@ -73,6 +73,7 @@ final class ExtraAISelfTest {
             attempt(failures, "xai-shyghost", () -> testShyGhost(level, x, y, failures, log));
             attempt(failures, "xai-hyperactive", () -> testHyperactive(level, x, y, failures, log));
             attempt(failures, "xai-porcupine", () -> testPorcupine(level, x, y, failures, log));
+            attempt(failures, "xai-porcupine-npc", () -> testPorcupineNpc(level, x, y, failures, log));
             attempt(failures, "xai-porcupine-pair", () -> testPorcupinePair(level, x, y, failures, log));
             attempt(failures, "xai-stubbornmule", () -> testStubbornMule(level, x, y, failures, log));
             attempt(failures, "xai-ninelives", () -> testNineLives(level, x, y, failures, log));
@@ -272,12 +273,16 @@ final class ExtraAISelfTest {
             human.setHealth(human.getMaxHealth());
             zombie.setHealth(Math.max(1, Math.round(zombie.getMaxHealth() * 0.4F)));
             ExtraAIRuntime.tickWith(zombie, null);
+            boolean idle = has(zombie, ExtraAIBuffs.LAST_GASP);
+            ExtraAIRuntime.tickWith(zombie, human);
             boolean buff = has(zombie, ExtraAIBuffs.LAST_GASP);
             MobWasHitEvent low = hit(human, zombie, 10);
             int a = full == null ? -1 : full.damage;
             int b = low == null ? -1 : low.damage;
-            log.accept("IAs extras: Ultimo Suspiro " + (buff ? "com" : "SEM") + " buff a 40%, golpe " + a + " -> " + b);
-            check(failures, buff, "xai-lastgasp: sem buff a 40% de vida");
+            log.accept("IAs extras: Ultimo Suspiro a 40%: sem alvo " + (idle ? "COM" : "sem") + " buff, com alvo " + (buff ? "com" : "SEM")
+                    + " buff, golpe " + a + " -> " + b);
+            check(failures, !idle, "xai-lastgasp: buff sem alvo");
+            check(failures, buff, "xai-lastgasp: sem buff a 40% de vida com alvo");
             // Both hits are truncated to int by the game, so b - 1.3a stays within (-1, 1.3)
             check(failures, a > 0 && Math.abs(b - a * 1.3F) < 1.31F, "xai-lastgasp: golpe " + a + " virou " + b + ", esperado " + Math.round(a * 1.3F));
         } finally {
@@ -382,25 +387,61 @@ final class ExtraAISelfTest {
         }
     }
 
-    private static void testPorcupinePair(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+    /** A town NPC never hits back at someone the game wouldn't let it hit: here a friendly human hitting it in melee. */
+    private static void testPorcupineNpc(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob npc = null;
+        Mob friend = null;
+        try {
+            npc = spawn(level, "human", x, y);
+            friend = spawn(level, "human", x + 64, y);
+            ExtraAIRuntime.force(npc, "porcupine");
+            boolean allowed = friend.canBeTargeted(npc, null);
+            int before = friend.getHealth();
+            MobWasHitEvent e = hit(npc, friend, 20);
+            int d = e == null ? 0 : e.damage;
+            int lost = before - friend.getHealth();
+            log.accept("IAs extras: Porco-Espinho NPC levou " + d + " de outro human (o jogo deixa o NPC mirar nele: " + allowed + "), devolveu " + lost);
+            check(failures, !allowed, "xai-porcupine-npc: o jogo deixa o NPC mirar no human amigo");
+            check(failures, d > 0 && lost == 0, "xai-porcupine-npc: devolveu " + lost + " (golpe " + d + ")");
+        } finally {
+            removeAll(npc, friend);
+        }
+    }
+
+    /**
+     * Two Porcupines on opposite sides (a human hits a zombie; the game doesn't let a zombie hit another zombie, so
+     * two zombies never hit back at all): the hit back must not bounce back again.
+     */
+    private static void testPorcupinePair(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) throws Exception {
         Mob a = null;
         Mob b = null;
+        Mob other = null;
         try {
-            a = spawn(level, "zombie", x, y);
+            a = spawn(level, "human", x, y);
             b = spawn(level, "zombie", x + 64, y);
+            other = spawn(level, "zombie", x + 128, y);
+            boolean zombies = other.canBeTargeted(b, null);
             ExtraAIRuntime.force(a, "porcupine");
             ExtraAIRuntime.force(b, "porcupine");
+            // No hit cooldown on either, so only the reflecting flag can stop the hit back from bouncing again
+            java.lang.reflect.Field cooldown = Mob.class.getDeclaredField("hitCooldown");
+            cooldown.setAccessible(true);
+            cooldown.setInt(a, 0);
+            cooldown.setInt(b, 0);
             int aBefore = a.getHealth();
             int bBefore = b.getHealth();
             MobWasHitEvent e = hit(b, a, 20);
             int d = e == null ? 0 : e.damage;
             int aLost = aBefore - a.getHealth();
             int bLost = bBefore - b.getHealth();
-            log.accept("IAs extras: dois Porco-Espinhos: o acertado perdeu " + bLost + " (golpe " + d + "), o atacante perdeu " + aLost);
+            boolean couldBounce = b.canBeTargeted(a, null) && b.canBeHit(a);
+            log.accept("IAs extras: dois Porco-Espinhos (human acerta zombie): o acertado perdeu " + bLost + " (golpe " + d + "), o atacante perdeu " + aLost
+                    + "; o jogo deixaria o segundo reflexo: " + couldBounce + "; o jogo deixa zombie acertar zombie: " + zombies);
+            check(failures, couldBounce, "xai-porcupine-pair: o jogo nao deixaria o segundo reflexo, o teste nao prova a flag");
             check(failures, d > 0 && bLost == d, "xai-porcupine-pair: o acertado perdeu " + bLost + ", golpe " + d);
             check(failures, aLost >= 1 && aLost <= Math.round(0.25F * d) + 1, "xai-porcupine-pair: o atacante perdeu " + aLost + ", golpe " + d);
         } finally {
-            removeAll(a, b);
+            removeAll(a, b, other);
         }
     }
 

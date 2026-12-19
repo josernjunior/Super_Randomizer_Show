@@ -1,5 +1,6 @@
 package srs.ai;
 
+import java.lang.ref.WeakReference;
 import necesse.entity.mobs.Mob;
 
 /**
@@ -15,7 +16,11 @@ public final class State {
     /** The current phase lasts while {@code ticks < phaseUntil}. */
     public int phaseUntil;
     public int phase;
-    public Mob lastTarget;
+    /**
+     * Weak: states are values of a WeakHashMap keyed by mob, so a strong Mob here (two mobs fighting each other)
+     * would keep both keys, and their levels, reachable forever. Any Mob a State holds must be weak.
+     */
+    private WeakReference<Mob> lastTarget;
     public boolean inCombat;
     /** A once per mob effect (Nine Lives) was spent. */
     public boolean used;
@@ -29,4 +34,14 @@ public final class State {
     String forced;
     /** The mob's type gets its AI as a town NPC: it only acts while not hostile. */
     boolean npc;
+
+    /** The target of the last AI tick, or null (none, or already collected). */
+    public Mob lastTarget() {
+        WeakReference<Mob> ref = lastTarget;
+        return ref == null ? null : ref.get();
+    }
+
+    public void setLastTarget(Mob target) {
+        lastTarget = target == null ? null : new WeakReference<Mob>(target);
+    }
 }

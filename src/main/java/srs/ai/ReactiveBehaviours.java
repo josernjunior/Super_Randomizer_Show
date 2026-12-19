@@ -3,6 +3,7 @@ package srs.ai;
 import java.util.Map;
 import necesse.engine.registries.BuffRegistry;
 import necesse.engine.registries.DamageTypeRegistry;
+import necesse.engine.util.GameUtils;
 import necesse.entity.mobs.Attacker;
 import necesse.entity.mobs.GameDamage;
 import necesse.entity.mobs.Mob;
@@ -69,11 +70,16 @@ final class ReactiveBehaviours {
         }
     }
 
-    /** Below half health: +40% speed (buff) and +30% damage ({@link #outgoingMultiplier}). */
+    /**
+     * Below half health: +40% speed (buff, only while fighting, so a hurt NPC out of combat stays as it was) and +30%
+     * damage on its hits ({@link #outgoingMultiplier}).
+     */
     static final class LastGasp implements Behaviour {
         @Override
         public void tick(Mob mob, Mob target, State s) {
-            if (mob.getHealth() < mob.getMaxHealth() * LAST_GASP_HEALTH) ExtraAIRuntime.renewBuff(mob, ExtraAIBuffs.LAST_GASP, 1.0F);
+            if (target != null && mob.getHealth() < mob.getMaxHealth() * LAST_GASP_HEALTH) {
+                ExtraAIRuntime.renewBuff(mob, ExtraAIBuffs.LAST_GASP, 1.0F);
+            }
         }
     }
 
@@ -115,16 +121,30 @@ final class ReactiveBehaviours {
         }
     }
 
-    /** Hits back 25% of the melee damage it takes (contact or melee damage type), as true damage. */
+    /**
+     * Hits back 25% of the melee damage it takes (contact or melee damage type), as true damage, only when the game
+     * would let the mob hit the attacker: {@link #canHitBack}. So a town NPC never hurts its player or a friendly
+     * settler this way.
+     */
     static final class Porcupine implements Behaviour {
         @Override
         public void onTaken(Mob mob, Attacker attacker, MobWasHitEvent e, State s) {
             if (attacker == null || e.damage <= 0) return;
             if (!(attacker instanceof Mob) && e.damageType != DamageTypeRegistry.MELEE) return;
             Mob owner = attacker.getAttackOwner();
-            if (owner == null || owner == mob || !alive(owner) || !owner.isSamePlace(mob)) return;
+            if (owner == null || owner == mob || !alive(owner) || !canHitBack(mob, owner)) return;
             ExtraAIRuntime.hitBack(mob, owner, new GameDamage(DamageTypeRegistry.TRUE, 0.25F * e.damage));
         }
+    }
+
+    /**
+     * The game's own rule for whether {@code mob} may hit {@code victim}: the target filter every area attack and
+     * projectile uses ({@code GameUtils.streamTargets}: {@code canBeTargeted} with the attacker's client, which checks
+     * team, friendly settlers and owner, same place, PvP) and the hit check ({@code canBeHit}: can take damage, not on
+     * hit cooldown). {@code canBeHit} alone only checks damage and cooldown, not sides.
+     */
+    static boolean canHitBack(Mob mob, Mob victim) {
+        return victim.canBeTargeted(mob, GameUtils.getAttackerClient(mob)) && victim.canBeHit(mob);
     }
 
     /** Takes no knockback. */
