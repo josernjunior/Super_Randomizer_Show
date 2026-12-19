@@ -116,9 +116,9 @@ public final class Presets {
             new Row("d8", "Implac\u00e1vel", "Relentless", r(1.4F, 1.9F), r(1.4F, 2.1F), r(1.3F, 2.0F), r(0.5F, 0.8F), r(0.6F, 1.1F), AI_ENEMIES,
                     r(0.3F, 1.2F), r(1.4F, 2.2F), false, false),
             new Row("d9", "Hiper", "Hyper", r(1.6F, 2.3F), r(1.7F, 2.5F), r(1.5F, 2.3F), r(0.4F, 0.7F), r(0.6F, 1.0F), AI_ENEMIES,
-                    r(0.3F, 1.0F), r(1.6F, 2.6F), true, true),
+                    r(0.3F, 1.0F), r(1.6F, 2.6F), false, false),
             new Row("d10", "Supremo", "Supreme", r(2.0F, 3.0F), r(2.0F, 3.0F), r(1.8F, 2.8F), r(0.2F, 0.5F), r(0.5F, 0.9F), AI_ENEMIES,
-                    r(0.2F, 0.8F), r(2.0F, 3.0F), true, true),
+                    r(0.2F, 0.8F), r(2.0F, 3.0F), false, false),
     };
 
     private static final String[][] CHAOS = {

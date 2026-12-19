@@ -11,7 +11,7 @@ e 7 espacos de save.
 - A aba "Avançado" vira uma aba numerada: mostra "20" e, com o mouse em cima, "Exceções" ("Exceptions" em ingles).
   O conteudo nao muda (spoiler, mobs e itens que nunca trocam).
 - Aba nova "PD" (dica "Pré-Definições", "Presets" em ingles), a PRIMEIRA aba (a que aparece ao abrir); as demais mantem os numeros 1 a 20.
-- A pre-definicao escolhida (a que bate com a tela) fica com o botao destacado (verde). Pocao gratis e Almas garantidas: ligadas em toda dificuldade, menos "Implacavel". "Brutal" virou "Hiper" / "Hyper".
+- A pre-definicao escolhida (a que bate com a tela) fica com o botao destacado (verde). Pocao gratis e Almas garantidas: ligadas de "Tranquilo" a "Severo"; desligadas de "Implacavel" a "Supremo". "Brutal" virou "Hiper" / "Hyper".
 - Save: arquivo temporario removido se a gravacao falhar (e sobras apagadas ao abrir); espacos fora de 1..7 sao recusados; Apagar desativado em espaco vazio e a confirmacao cita o nome.
 - A tela fica larga o suficiente para as 21 abas numeradas caberem com folga.
 - **10 pre-definicoes de dificuldade**, com nomes serios, que mudam **so as opcoes de desafio** e mantem visuais, sons,
@@ -67,8 +67,8 @@ Tabela (nomes pt / en; "a–b" e o par min–max):
 | 6 | Árduo / Arduous | 1,0–1,4 | 1,0–1,5 | 1,0–1,5 | 0,7–1,0 | 0,7–1,3 | inimigos e chefes (`enemies`) | 0,4–1,6 | 1,0–1,6 | sim | sim |
 | 7 | Severo / Severe | 1,2–1,6 | 1,2–1,8 | 1,1–1,7 | 0,6–0,9 | 0,7–1,2 | `enemies` | 0,4–1,4 | 1,2–1,8 | sim | sim |
 | 8 | Implacável / Relentless | 1,4–1,9 | 1,4–2,1 | 1,3–2,0 | 0,5–0,8 | 0,6–1,1 | `enemies` | 0,3–1,2 | 1,4–2,2 | nao | nao |
-| 9 | Hiper / Hyper | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | sim | sim |
-| 10 | Supremo / Supreme | 2,0–3,0 | 2,0–3,0 | 1,8–2,8 | 0,2–0,5 | 0,5–0,9 | `enemies` | 0,2–0,8 | 2,0–3,0 | sim | sim |
+| 9 | Hiper / Hyper | 1,6–2,3 | 1,7–2,5 | 1,5–2,3 | 0,4–0,7 | 0,6–1,0 | `enemies` | 0,3–1,0 | 1,6–2,6 | nao | nao |
+| 10 | Supremo / Supreme | 2,0–3,0 | 2,0–3,0 | 1,8–2,8 | 0,2–0,5 | 0,5–0,9 | `enemies` | 0,2–0,8 | 2,0–3,0 | nao | nao |
 
 (Decisao do Claude: as faixas crescem de forma regular; "Brando" fica perto do padrao atual do mod.) O construtor
 confere, no codigo de `MobDamageRandomizer`/`MobHealthRandomizer`/`MobStatRandomizer`, como min/max agem no modo

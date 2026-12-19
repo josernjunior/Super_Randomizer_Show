@@ -3704,8 +3704,8 @@ public final class SelfTest {
             {2.0F, 3.0F, 2.0F, 3.0F, 1.8F, 2.8F, 0.2F, 0.5F, 0.5F, 0.9F, 0.2F, 0.8F, 2.0F, 3.0F}};
     /** 0 = no extra AI, 1 = noboss, 2 = enemies; then free revival potion and guaranteed Dragon Souls. */
     private static final int[] DIFFICULTY_AI = {0, 0, 0, 1, 1, 2, 2, 2, 2, 2};
-    private static final boolean[] DIFFICULTY_REVIVE = {true, true, true, true, true, true, true, false, true, true};
-    private static final boolean[] DIFFICULTY_SOULS = {true, true, true, true, true, true, true, false, true, true};
+    private static final boolean[] DIFFICULTY_REVIVE = {true, true, true, true, true, true, true, false, false, false};
+    private static final boolean[] DIFFICULTY_SOULS = {true, true, true, true, true, true, true, false, false, false};
 
     private static void checkChallenge(SRSSettings s, int d, String label, Map<String, Integer> failures) {
         float[] t = DIFFICULTY_TABLE[d];

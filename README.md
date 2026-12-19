@@ -59,7 +59,7 @@ Clicar numa pré-definição abre uma janela que pergunta se você quer **Salvar
 5. **Firme**: inimigos um pouco mais fortes que o normal e drops um pouco menores.
 6. **Árduo**: IA extra também nos chefes.
 7. **Severo**: inimigos bem mais fortes (dano até x1,6, vida até x1,8), lojas mais caras.
-8. **Implacável**: o único sem Poção de Ressureição grátis e sem as Almas dos Dragões garantidas; armas mais fracas, drops escassos.
+8. **Implacável**: a partir daqui, sem Poção de Ressureição grátis e sem as Almas dos Dragões garantidas; armas mais fracas, drops escassos.
 9. **Hiper**: dano até x2,3 e vida até x2,5, empurrão bem reduzido, lojas muito caras.
 10. **Supremo**: o extremo (dano e vida até x3,0, drops de x0,2 a x0,8, preços até x3,0).
 
