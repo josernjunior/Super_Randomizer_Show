@@ -238,9 +238,6 @@ public final class BiomeSwap {
         return t < 0 ? biomeID : t;
     }
 
-    /** Self test: called with each region whose presets are about to run, after the identity context decision. */
-    public static volatile java.util.function.Consumer<Region> presetProbe;
-
     /**
      * Name of LevelDrawUtils' synthetic lambda that draws one row of rain (RainRowPatch, self test): the one inside
      * addRainDrawProcesses that calls Level.getBiome and Biome.canRain/getRainTexture/getRainColor. javac numbers
@@ -275,37 +272,42 @@ public final class BiomeSwap {
         OPEN.decrementAndGet();
     }
 
+
+    /** Self test: called with every call presetBiome answers (level, tile and the biome it gave). */
+    public static volatile PresetBiomeProbe presetBiomeProbe;
+
+    /** Self test probe of presetBiome. */
+    public interface PresetBiomeProbe {
+        void seen(Level level, int tileX, int tileY, Biome given);
+    }
+
     /**
-     * Enter of WorldEntity.runPresetGenerationInRegion, run by generateRegion after the terrain (every block records
-     * its terrain, like biomes). In allbiomes, the presets of a new cave or deep cave region run in an identity
-     * context: ChestRoomWorldPreset and CaveRuinsWorldPreset pick their room by level.getBiome at its centre, so the
-     * room comes from the identity. Only the exact CaveLevel and DeepCaveLevel (no chest rooms or ruins on the surface,
-     * where presets also read getBiome for shore tiles and villages) and only inside a generation on this thread (the
-     * context holds that depth: a region a preset makes generate, ensureRegionsAreGenerated, generates without it, and
-     * its own presets open their own). Returns whether it opened one (WorldEntityRunPresetGenerationPatch closes it on
-     * exit, also when the presets threw).
+     * Stands in for the one level.getBiome(centre) call of the place functions of ChestRoomWorldPreset and
+     * CaveRuinsWorldPreset (PresetPlaceBiomePatch rewrites that call site, and only that one), which pick the cave
+     * chest room or ruin of a new cave or deep cave region: in allbiomes, on the server, on exactly CaveLevel or
+     * DeepCaveLevel, the identity of the recorded terrain; everywhere else the terrain. The rest of those place
+     * functions (ensureRegionsAreGenerated before, applyToLevel after) and every other preset (shore tiles under
+     * liquid, PresetUtils.addShoreTiles, for one) keep reading the terrain through Level.getBiome.
      */
-    public static boolean presetsStarting(Region region) {
-        boolean opened = false;
-        if (identityOn && region != null && region.manager != null) {
-            Level level = region.manager.level;
-            State s = STATE.get();
-            if (level != null && !level.isClient() && s.depth > 0
-                    && (level.getClass() == CaveLevel.class || level.getClass() == DeepCaveLevel.class)) {
-                open(s);
-                opened = true;
-            }
+    public static Biome presetBiome(Level level, int tileX, int tileY) {
+        Biome terrain = level.getBiome(tileX, tileY);
+        Biome out = terrain;
+        Class<?> c = level.getClass();
+        if (identityOn && terrain != null && !level.isClient() && (c == CaveLevel.class || c == DeepCaveLevel.class)) {
+            Biome[] byTerrain = identityByTerrain;
+            int t = terrain.getID();
+            Biome identity = t >= 0 && t < byTerrain.length ? byTerrain[t] : null;
+            if (identity != null) out = identity;
         }
-        java.util.function.Consumer<Region> probe = presetProbe;
-        if (probe != null && region != null) {
+        PresetBiomeProbe probe = presetBiomeProbe;
+        if (probe != null) {
             try {
-                probe.accept(region);
+                probe.seen(level, tileX, tileY, out);
             } catch (Throwable t) {
-                // an exception here would skip the exit advice and leave the context open
-                SRS.warn("mundo: sonda dos presets falhou: " + t);
+                SRS.warn("mundo: sonda das salas de bau falhou: " + t);
             }
         }
-        return opened;
+        return out;
     }
 
     /**

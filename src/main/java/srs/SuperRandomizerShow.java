@@ -114,6 +114,8 @@ public class SuperRandomizerShow {
         FishingRandomizer.build();
         WorldGenPools.build();
         srs.random.BiomeSwap.build();
+        // allbiomes: cave chest rooms and ruins read the identity (rewrites one call site, installed only when needed)
+        if (srs.random.BiomeSwap.identityOn) srs.patches.PresetPlaceBiomePatch.install();
         // Last, so no randomizer sees the changed value
         ProgressionDrops.setLadderValue();
     }
