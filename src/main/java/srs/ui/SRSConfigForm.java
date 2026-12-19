@@ -477,8 +477,8 @@ public class SRSConfigForm extends Form {
         label(1, t("Categorias:", "Categories:"));
         listChecks(2, Lang.pairs(SOUND_CATEGORIES), s -> s.soundCategories, (s, v) -> s.soundCategories = v, () -> edit.sounds);
         flow.next(4);
-        check(0, t("Rotação: a seed gera 3 opções de troca de som, que se alternam a cada 6 minutos de jogo",
-                "Rotation: the seed makes 3 sound swap options, which take turns every 6 minutes of play"),
+        check(0, t("Rotação: a seed gera 3 opções de troca de som, que se alternam a cada 6 minutos de jogo (a música muda na hora da troca)",
+                "Rotation: the seed makes 3 sound swap options, which take turns every 6 minutes of play (the music changes when they switch)"),
                 performanceNote, s -> s.soundRotation, (s, v) -> s.soundRotation = v, () -> edit.sounds);
 
         section(t("17 - Recompensas", "17 - Rewards"));
