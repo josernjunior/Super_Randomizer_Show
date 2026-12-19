@@ -687,6 +687,17 @@ public final class SelfTest {
             } finally {
                 WorldGenRandomizer.debug = false;
             }
+            // 19 - mundo: incursoes
+            Point[] veins = null;
+            try {
+                veins = veinOrder().clone();
+                testWorldGenIncursions(server, failures, log);
+            } catch (Throwable t) {
+                fail(failures, "wgi", t);
+            } finally {
+                WorldGenRandomizer.debug = false;
+                if (veins != null) System.arraycopy(veins, 0, veinOrder(), 0, veins.length);
+            }
         }
 
         String[][] bosses = MobChoices.bosses(SRS.settings().bossPool);
@@ -1576,12 +1587,7 @@ public final class SelfTest {
     private static Level generateTestLevel(boolean temple, necesse.engine.util.LevelIdentifier id, necesse.engine.world.WorldEntity world, Map<String, Integer> failures) {
         int before = WorldGenRandomizer.processedLevels();
         int errorsBefore = WorldGenRandomizer.errors();
-        WorldGenRandomizer.lastOriginals.clear();
-        WorldGenRandomizer.lastKept.clear();
-        WorldGenRandomizer.lastPreserved.clear();
-        WorldGenRandomizer.lastInvalidated.clear();
-        WorldGenRandomizer.lastRepaired.clear();
-        WorldGenRandomizer.debug = true;
+        startWorldGenRecord();
         Level level;
         try {
             level = temple ? necesse.level.maps.biomes.temple.TempleLevel.generateNew(id, world) : new necesse.level.maps.biomes.dungeon.DungeonLevel(id, world);
@@ -1629,7 +1635,6 @@ public final class SelfTest {
                 }
                 int curTile = level.getTileID(x, y);
                 int curObj = level.getObjectID(x, y);
-                GameObject origObj = ObjectRegistry.getObject(orig[1]);
                 GameObject cur = ObjectRegistry.getObject(curObj);
                 if (curTile != orig[0]) stats[0]++;
                 if (curObj != orig[1]) stats[1]++;
@@ -1646,22 +1651,10 @@ public final class SelfTest {
                 // kept blocks are left out of the decisions; the path repair put its blocks back as generated
                 if (WorldGenRandomizer.lastKept.contains(p) || WorldGenRandomizer.lastRepaired.contains(p)) continue;
                 // wgd-match: the same decisions and tolerances as wg-match
-                int expectedTile = WorldGenRandomizer.decideTile(key, x, y, necesse.engine.registries.TileRegistry.getTile(orig[0]), origObj);
-                int expectedObj = WorldGenRandomizer.decideObject(key, x, y, origObj);
-                boolean quenched = curTile == rockTile && touchesLava(level, x, y)
-                        && (necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.WaterTile
-                        || necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.SpiritWaterTile);
-                // an object that needs its neighbours (trees, windows) may have fallen while a neighbour that fell after
-                // it was still there, and be valid again by now: the validity pass records what it turned into air
-                GameObject expected = ObjectRegistry.getObject(expectedObj);
-                boolean objOk = curObj == expectedObj || (curObj == 0 && (quenched || !expected.isValid(level, 0, x, y)
-                        || WorldGenRandomizer.lastInvalidated.contains(p)));
-                if ((curTile != expectedTile && !quenched) || !objOk) {
+                String bad = decisionMismatch(level, key, p, orig, rockTile);
+                if (bad != null) {
                     mismatch++;
-                    if (firstMismatch == null) {
-                        firstMismatch = x + "," + y + ": chao " + curTile + " esperado " + expectedTile + ", objeto " + cur.getStringID()
-                                + " esperado " + expected.getStringID();
-                    }
+                    if (firstMismatch == null) firstMismatch = bad;
                 }
             }
         }
@@ -1742,6 +1735,378 @@ public final class SelfTest {
         notes.add(name + " " + level.tileWidth + "x" + level.tileHeight + ": " + entrances.size() + " entradas/saidas, " + mobs.size() + " mobs, "
                 + invalid + " objetos invalidos no seu bloco, " + WorldGenRandomizer.lastRepaired.size() + " blocos do caminho restaurados, "
                 + path + shrine);
+    }
+
+    /**
+     * wgd-match and wgi-match on a block left to the decisions: null when its tile and base object are what the
+     * decisions give for its original ({@code orig}, as recorded), else what differs. Tolerances: water next to lava
+     * turned into rock (the game's tile rule; the per-region pass runs it against the neighbours as they are then, so
+     * the lava may be an original tile of a region processed later, since drawn into something else), and a drawn
+     * object that is air because it can't stand there or the validity pass removed it (an object that needs its
+     * neighbours may have fallen while a neighbour that fell after it was still there, and be valid again by now).
+     */
+    private static String decisionMismatch(Level level, long key, Point p, int[] orig, int rockTile) {
+        int x = p.x;
+        int y = p.y;
+        int curTile = level.getTileID(x, y);
+        int curObj = level.getObjectID(x, y);
+        GameObject origObj = ObjectRegistry.getObject(orig[1]);
+        int expectedTile = WorldGenRandomizer.decideTile(key, x, y, necesse.engine.registries.TileRegistry.getTile(orig[0]), origObj);
+        int expectedObj = WorldGenRandomizer.decideObject(key, x, y, origObj);
+        boolean quenched = curTile == rockTile && (touchesLava(level, x, y) || touchedLava(x, y))
+                && (necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.WaterTile
+                || necesse.engine.registries.TileRegistry.getTile(expectedTile) instanceof necesse.level.gameTile.SpiritWaterTile);
+        GameObject expected = ObjectRegistry.getObject(expectedObj);
+        boolean objOk = curObj == expectedObj || (curObj == 0 && (quenched || !expected.isValid(level, 0, x, y)
+                || WorldGenRandomizer.lastInvalidated.contains(p)));
+        if ((curTile == expectedTile || quenched) && objOk) return null;
+        return x + "," + y + ": chao " + curTile + " esperado " + expectedTile + ", objeto " + ObjectRegistry.getObject(curObj).getStringID()
+                + " esperado " + expected.getStringID();
+    }
+
+    /** Test runs of {@link #testWorldGenIncursions} in this session: each run uses level identifiers of its own. */
+    private static int wgiRuns;
+    /** The 10 incursion biomes stage 3 processes, in a fixed order (even positions get an extraction, odd ones a hunt). */
+    private static final String[] INCURSION_BIOMES = {"slimecave", "graveyard", "spidercastle", "forestcave", "scrapyard",
+            "snowcave", "swampcave", "crystalhollow", "desertcave", "settlementruins"};
+
+    /**
+     * 19, stage 3: generates every incursion in memory through the hooked path (a mission's getNewIncursionLevel), with
+     * identifiers of the test and fixed incursion unique IDs (the generation is seeded by them), never added to the world
+     * nor saved, with the debug record on, and checks them; then the Moon and Sun arenas, which must be left alone. The
+     * missions make the level a server level: its region files manager only checks that no file exists for the test
+     * identifier, and an incursion level is never deleted on dispose (it should save), so nothing is read or written.
+     * The Settlement Ruins copies the area around an altar: here, a level in memory filled from an unprocessed slime
+     * cave, so the real world is never read.
+     */
+    private static void testWorldGenIncursions(Server server, Map<String, Integer> failures, Consumer<String> log) {
+        necesse.engine.world.WorldEntity world = server.world.worldEntity;
+        String mode = SRS.settings().worldGenMode == null ? "respectful" : SRS.settings().worldGenMode.toLowerCase(java.util.Locale.ROOT);
+        int run = ++wgiRuns;
+        if (!SRS.settings().worldGenIncursions) {
+            // wgi-off: nothing runs with the option off
+            int before = WorldGenRandomizer.processedIncursions();
+            Level off = newIncursion(server, world, "slimecave", true, "srstest-incursao-off" + run, null, new necesse.level.maps.incursion.AltarData());
+            off.dispose();
+            if (WorldGenRandomizer.processedIncursions() != before) {
+                fail(failures, "wgi-off", new IllegalStateException("incursao processada com worldGenIncursions desligado"));
+            }
+            log.accept("Incursoes: opcao desligada, incursao de teste nao processada (" + WorldGenRandomizer.processedIncursions() + " incursoes processadas)");
+            return;
+        }
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        // changed tiles, changed objects, extraction objects kept, signature
+        int[] stats = new int[4];
+        int levels = 0;
+        List<String> notes = new ArrayList<>();
+        Level ruinsSource = null;
+        try {
+            for (int b = 0; b < INCURSION_BIOMES.length; b++) {
+                String biome = INCURSION_BIOMES[b];
+                boolean extraction = b % 2 == 0;
+                // one incursion with the bigger arena perk, so the wider circle is checked too
+                necesse.level.maps.incursion.AltarData altarData = new necesse.level.maps.incursion.AltarData();
+                if (b == 2) altarData.obtainPerk(necesse.engine.registries.IncursionPerksRegistry.BIGGER_ARENA);
+                necesse.entity.objectEntity.FallenAltarObjectEntity altar = null;
+                if (biome.equals("settlementruins")) {
+                    ruinsSource = ruinsSource(server, world, run);
+                    if (ruinsSource == null) {
+                        notes.add("ruinas de assentamento puladas (precisa de altar)");
+                        log.accept("Incursoes: ruinas de assentamento puladas (precisa de altar)");
+                        continue;
+                    }
+                    altar = new necesse.entity.objectEntity.FallenAltarObjectEntity(ruinsSource, ruinsSource.tileWidth / 2, ruinsSource.tileHeight / 2);
+                }
+                String id = "srstest-incursao-" + biome + run;
+                int before = WorldGenRandomizer.processedIncursions();
+                int errorsBefore = WorldGenRandomizer.errors();
+                startWorldGenRecord();
+                necesse.level.maps.IncursionLevel level;
+                try {
+                    level = newIncursion(server, world, biome, extraction, id, altar, altarData);
+                } finally {
+                    WorldGenRandomizer.debug = false;
+                }
+                try {
+                    // wgi-processed: once, without errors
+                    if (WorldGenRandomizer.errors() > errorsBefore) {
+                        fail(failures, "wgi-processed", new IllegalStateException(biome + ": " + (WorldGenRandomizer.errors() - errorsBefore) + " excecoes ao processar"));
+                    }
+                    if (WorldGenRandomizer.processedIncursions() != before + 1) {
+                        fail(failures, "wgi-processed", new IllegalStateException(biome + ": processedIncursions foi de " + before + " para "
+                                + WorldGenRandomizer.processedIncursions()));
+                        continue;
+                    }
+                    levels++;
+                    checkIncursion(level, biome, extraction, altarData, mode, stats, notes, failures);
+                    // wgi-deterministic: the same identifier and data (same unique ID) give the same level
+                    int[] first = regionSnapshot(level, 0, 0, level.tileWidth, level.tileHeight, layers);
+                    java.util.Map<Point, int[]> firstOriginals = new java.util.HashMap<>(WorldGenRandomizer.lastOriginals);
+                    startWorldGenRecord();
+                    Level again;
+                    try {
+                        again = newIncursion(server, world, biome, extraction, id, altar, altarData);
+                    } finally {
+                        WorldGenRandomizer.debug = false;
+                    }
+                    try {
+                        int[] second = regionSnapshot(again, 0, 0, again.tileWidth, again.tileHeight, layers);
+                        int diff = 0;
+                        for (int i = 0; i < Math.min(first.length, second.length); i++) if (first[i] != second[i]) diff++;
+                        if (first.length != second.length || diff > 0) {
+                            // tells the game's generation apart from the drawing: blocks already different as generated
+                            int generated = 0;
+                            for (java.util.Map.Entry<Point, int[]> e : firstOriginals.entrySet()) {
+                                if (!java.util.Arrays.equals(e.getValue(), WorldGenRandomizer.lastOriginals.get(e.getKey()))) generated++;
+                            }
+                            fail(failures, "wgi-deterministic", new IllegalStateException(biome + ": " + diff + " valores diferentes ("
+                                    + first.length + " e " + second.length + "), " + generated + " blocos ja diferentes como o jogo os gerou"));
+                        }
+                    } finally {
+                        again.dispose();
+                    }
+                    stats[3] = 31 * stats[3] + java.util.Arrays.hashCode(first);
+                } finally {
+                    level.dispose();
+                }
+            }
+        } finally {
+            if (ruinsSource != null) ruinsSource.dispose();
+        }
+
+        // wgi-excluded: the Moon and Sun arenas are never processed, neither by their generation nor when handed over
+        int before = WorldGenRandomizer.processedIncursions();
+        for (String biome : new String[]{"moonarena", "sunarena"}) {
+            necesse.level.maps.incursion.AltarData altarData = new necesse.level.maps.incursion.AltarData();
+            necesse.level.maps.IncursionLevel arena = newIncursion(server, world, biome, false, "srstest-incursao-" + biome + run, null, altarData);
+            try {
+                WorldGenRandomizer.processIncursion(arena, altarData);
+            } finally {
+                arena.dispose();
+            }
+        }
+        if (WorldGenRandomizer.processedIncursions() != before) {
+            fail(failures, "wgi-excluded", new IllegalStateException((WorldGenRandomizer.processedIncursions() - before) + " arenas da Lua/Sol processadas"));
+        }
+
+        log.accept("Incursoes: " + String.join("; ", notes));
+        log.accept("Incursoes (" + mode + "): " + levels + " niveis, " + stats[0] + " chaos e " + stats[1] + " objetos trocados, "
+                + stats[2] + " minerios de extracao mantidos, assinatura " + Integer.toHexString(stats[3]));
+    }
+
+    /**
+     * An incursion generated through a mission's getNewIncursionLevel (the hooked path), with a unique ID fixed by the
+     * biome and the ore vein order reset, so the same test always generates the same level.
+     */
+    private static necesse.level.maps.IncursionLevel newIncursion(Server server, necesse.engine.world.WorldEntity world, String biomeID, boolean extraction,
+                                                                  String id, necesse.entity.objectEntity.FallenAltarObjectEntity altar,
+                                                                  necesse.level.maps.incursion.AltarData altarData) {
+        necesse.level.maps.incursion.IncursionBiome biome = necesse.engine.registries.IncursionBiomeRegistry.getBiome(biomeID);
+        necesse.level.maps.incursion.BiomeMissionIncursionData data = extraction
+                ? new necesse.level.maps.incursion.BiomeExtractionIncursionData(1F, biome, 1)
+                : new necesse.level.maps.incursion.BiomeHuntIncursionData(1F, biome, 1);
+        setIncursionUniqueID(data, ("srstest-incursao-" + biomeID).hashCode());
+        resetVeinOrder();
+        return data.getNewIncursionLevel(altar, new necesse.engine.util.LevelIdentifier(id), server, world, altarData);
+    }
+
+    /**
+     * GenerationTools.nextToGetters, which the game shuffles in place for every ore vein it grows (Collections.shuffle
+     * on an Arrays.asList of the static array), so a vein's shape depends on every vein generated before it in the
+     * session. The test incursions set it to its declared order first ({@link #resetVeinOrder}) so that the same
+     * incursion generates the same ore veins; the order the session had is put back afterwards.
+     */
+    private static Point[] veinOrder() {
+        try {
+            java.lang.reflect.Field f = necesse.level.maps.generationModules.GenerationTools.class.getDeclaredField("nextToGetters");
+            f.setAccessible(true);
+            return (Point[]) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("GenerationTools.nextToGetters", e);
+        }
+    }
+
+    /** Puts {@link #veinOrder} in its declared order: (0,-1), (-1,0), (1,0), (0,1), i.e. by y then x. */
+    private static void resetVeinOrder() {
+        java.util.Arrays.sort(veinOrder(), (a, b) -> a.y != b.y ? Integer.compare(a.y, b.y) : Integer.compare(a.x, b.x));
+    }
+
+    private static void setIncursionUniqueID(necesse.level.maps.incursion.IncursionData data, int uniqueID) {
+        try {
+            java.lang.reflect.Field f = necesse.level.maps.incursion.IncursionData.class.getDeclaredField("uniqueID");
+            f.setAccessible(true);
+            f.setInt(data, uniqueID == 0 || uniqueID == -1 ? 1 : uniqueID);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("IncursionData.uniqueID", e);
+        }
+    }
+
+    /**
+     * The level a test Settlement Ruins copies (an altar's level): 210x210 in memory, held by nobody (no server, so it
+     * reads and writes no files), filled with the tiles and single-tile base objects of a slime cave generated straight
+     * from its biome (not through the hook, so it is not processed), repeated. Null when it can't be built.
+     */
+    private static Level ruinsSource(Server server, necesse.engine.world.WorldEntity world, int run) {
+        Level source = null;
+        Level cave = null;
+        try {
+            source = new Level(new necesse.engine.util.LevelIdentifier("srstest-incursao-ruinasorigem" + run), 210, 210, world);
+            necesse.level.maps.incursion.BiomeMissionIncursionData data = new necesse.level.maps.incursion.BiomeHuntIncursionData(1F,
+                    necesse.engine.registries.IncursionBiomeRegistry.SLIME_CAVE, 1);
+            setIncursionUniqueID(data, "srstest-incursao-ruinasorigem".hashCode());
+            resetVeinOrder();
+            cave = necesse.engine.registries.IncursionBiomeRegistry.SLIME_CAVE.getNewIncursionLevel(null,
+                    new necesse.engine.util.LevelIdentifier("srstest-incursao-ruinascaverna" + run), data, server, world, new necesse.level.maps.incursion.AltarData());
+            for (int x = 0; x < source.tileWidth; x++) {
+                for (int y = 0; y < source.tileHeight; y++) {
+                    int cx = x % cave.tileWidth;
+                    int cy = y % cave.tileHeight;
+                    source.setTile(x, y, cave.getTileID(cx, cy));
+                    GameObject o = cave.getObject(cx, cy);
+                    if (o.getID() != 0 && !o.isMultiTile()) source.setObject(x, y, o.getID());
+                }
+            }
+            return source;
+        } catch (Throwable t) {
+            SRS.warn("selftest: origem da ruinas de assentamento: " + t);
+            if (source != null) source.dispose();
+            return null;
+        } finally {
+            if (cave != null) cave.dispose();
+        }
+    }
+
+    /**
+     * wgi-match, wgi-invalid, wgi-ring, wgi-extraction and wgi-arena on an incursion just generated. stats: changed
+     * tiles, changed objects, extraction objects kept.
+     */
+    private static void checkIncursion(necesse.level.maps.IncursionLevel level, String biome, boolean extraction, necesse.level.maps.incursion.AltarData altarData,
+                                       String mode, int[] stats, List<String> notes, Map<String, Integer> failures) {
+        long key = WorldGenRandomizer.levelKey(level);
+        int layers = necesse.engine.registries.ObjectLayerRegistry.getTotalLayers();
+        int rockTile = necesse.engine.registries.TileRegistry.getTileID("rocktile");
+        Point px = level.getReturnPortalPosition();
+        Point portal = new Point(Math.floorDiv(px.x, 32), Math.floorDiv(px.y, 32));
+        boolean total = "total".equals(mode);
+        int radius = altarData.hasPerk(necesse.engine.registries.IncursionPerksRegistry.BIGGER_ARENA)
+                ? WorldGenRandomizer.INCURSION_ARENA_RADIUS_BIG : WorldGenRandomizer.INCURSION_ARENA_RADIUS;
+
+        int mismatch = 0, invalid = 0, extractionKept = 0, extractionLost = 0, extractionBase = 0, arenaBad = 0, arenaQuenched = 0;
+        String firstMismatch = null, firstInvalid = null, firstLost = null, firstArena = null;
+        List<Point> entrances = new ArrayList<>();
+        for (int x = 0; x < level.tileWidth; x++) {
+            for (int y = 0; y < level.tileHeight; y++) {
+                Point p = new Point(x, y);
+                int[] orig = WorldGenRandomizer.lastOriginals.get(p);
+                if (orig == null) {
+                    mismatch++;
+                    if (firstMismatch == null) firstMismatch = x + "," + y + " sem original gravado";
+                    continue;
+                }
+                int curObj = level.getObjectID(x, y);
+                GameObject cur = ObjectRegistry.getObject(curObj);
+                if (level.getTileID(x, y) != orig[0]) stats[0]++;
+                if (curObj != orig[1]) stats[1]++;
+                if (WorldGenPools.isEntrance(cur)) entrances.add(p);
+                // wgi-extraction: a block that had an extraction object keeps every layer as generated
+                boolean hadExtraction = false;
+                for (int layer = 0; layer < layers && layer + 1 < orig.length; layer++) {
+                    if (ObjectRegistry.getObject(orig[1 + layer]).isIncursionExtractionObject) hadExtraction = true;
+                }
+                if (hadExtraction) {
+                    boolean same = true;
+                    for (int layer = 0; layer < layers && layer + 1 < orig.length; layer++) same &= level.getObjectID(layer, x, y) == orig[1 + layer];
+                    if (same) {
+                        extractionKept++;
+                    } else {
+                        extractionLost++;
+                        if (firstLost == null) firstLost = ObjectRegistry.getObject(orig[1]).getStringID() + " em " + x + "," + y;
+                    }
+                    if (ObjectRegistry.getObject(orig[1]).isIncursionExtractionObject) extractionBase++;
+                }
+                // wgi-arena: outside the total chaos, the circle around the return portal is as generated (water next
+                // to drawn lava outside it may still turn into rock by the game's tile rule)
+                int dx = x - portal.x;
+                int dy = y - portal.y;
+                if (!total && dx * dx + dy * dy <= radius * radius) {
+                    boolean quenched = level.getTileID(x, y) == rockTile && (touchesLava(level, x, y) || touchedLava(x, y))
+                            && necesse.engine.registries.TileRegistry.getTile(orig[0]).isLiquid;
+                    boolean same = level.getTileID(x, y) == orig[0] || quenched;
+                    for (int layer = 0; same && layer < layers && layer + 1 < orig.length; layer++) same = level.getObjectID(layer, x, y) == orig[1 + layer];
+                    if (!same) {
+                        arenaBad++;
+                        if (firstArena == null) firstArena = x + "," + y;
+                    } else if (quenched) {
+                        arenaQuenched++;
+                    }
+                }
+                if (curObj != 0 && !WorldGenRandomizer.lastPreserved.contains(p) && !cur.isValid(level, 0, x, y)) {
+                    invalid++;
+                    if (firstInvalid == null) firstInvalid = cur.getStringID() + " em " + x + "," + y;
+                }
+                if (WorldGenRandomizer.lastKept.contains(p)) continue;
+                String bad = decisionMismatch(level, key, p, orig, rockTile);
+                if (bad != null) {
+                    mismatch++;
+                    if (firstMismatch == null) firstMismatch = bad;
+                }
+            }
+        }
+        stats[2] += extractionKept;
+        if (mismatch > 0) fail(failures, "wgi-match", new IllegalStateException(biome + ": " + mismatch + " blocos diferentes, ex. " + firstMismatch));
+        if (invalid > 0) fail(failures, "wgi-invalid", new IllegalStateException(biome + ": " + invalid + " objetos invalidos no seu bloco, ex. " + firstInvalid));
+        if (extractionLost > 0) {
+            fail(failures, "wgi-extraction", new IllegalStateException(biome + ": " + extractionLost + " minerios de extracao trocados, ex. " + firstLost));
+        }
+        if (arenaBad > 0) fail(failures, "wgi-arena", new IllegalStateException(biome + ": " + arenaBad + " blocos da arena mudaram, ex. " + firstArena));
+
+        // wgi-extraction: the mission's event counted the extraction objects (at least the base layer ones generated)
+        String count = "";
+        if (extraction) {
+            necesse.entity.levelEvent.IncursionLevelEvent event = level.getIncursionLevelEvent();
+            if (!(event instanceof necesse.entity.levelEvent.ExtractionIncursionEvent)) {
+                fail(failures, "wgi-extraction", new IllegalStateException(biome + ": sem evento de extracao"));
+            } else {
+                int start = ((necesse.entity.levelEvent.ExtractionIncursionEvent) event).startObjects;
+                if (start <= 0 || start < extractionBase) {
+                    fail(failures, "wgi-extraction", new IllegalStateException(biome + ": o evento conta " + start + " objetos, " + extractionBase + " gerados"));
+                }
+                count = ", extracao conta " + start;
+            }
+        }
+
+        // wgi-ring: the arrival (the return portal) is a free 3x3 without liquid in every mode; every mob and entrance
+        // stands in a walkable 3x3 (preserved blocks skipped, as in the other stages)
+        String arrival = unsafeAround(level, portal.x, portal.y, null, null, false);
+        if (arrival != null) fail(failures, "wgi-ring", new IllegalStateException(biome + ": chegada em " + portal.x + "," + portal.y + ": " + arrival));
+        List<Mob> mobs = new ArrayList<>();
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs) if (!m.removed()) mobs.add(m);
+        }
+        int others = 0;
+        for (Mob m : mobs) {
+            if (!(m instanceof necesse.entity.mobs.hostile.bosses.ReturnPortalMob)) others++;
+            String bad = unsafeAround(level, m.getTileX(), m.getTileY(), null, WorldGenRandomizer.lastPreserved, false);
+            if (bad != null) fail(failures, "wgi-ring", new IllegalStateException(biome + ": " + m.getStringID() + " em " + m.getTileX() + "," + m.getTileY() + ": " + bad));
+        }
+        for (Point e : entrances) {
+            String bad = unsafeAround(level, e.x, e.y, null, WorldGenRandomizer.lastPreserved, false);
+            if (bad != null) fail(failures, "wgi-ring", new IllegalStateException(biome + ": " + level.getObject(e.x, e.y).getStringID() + " em " + e.x + "," + e.y + ": " + bad));
+        }
+        notes.add(biome + " (" + (extraction ? "extracao" : "caca") + ") " + level.tileWidth + "x" + level.tileHeight + ": portal em " + portal.x + "," + portal.y
+                + ", " + (total ? "arena nao conferida" : "arena de raio " + radius + (arenaQuenched > 0 ? " (" + arenaQuenched + " agua virou rocha)" : ""))
+                + ", " + others + " mobs alem do portal, " + entrances.size() + " entradas, " + extractionKept + " minerios de extracao mantidos" + count
+                + ", " + WorldGenRandomizer.lastInvalidated.size() + " objetos sorteados viraram ar");
+    }
+
+    /** Clears what the last debug-recorded processing kept and turns the record on. */
+    private static void startWorldGenRecord() {
+        WorldGenRandomizer.lastOriginals.clear();
+        WorldGenRandomizer.lastKept.clear();
+        WorldGenRandomizer.lastPreserved.clear();
+        WorldGenRandomizer.lastInvalidated.clear();
+        WorldGenRandomizer.lastRepaired.clear();
+        WorldGenRandomizer.debug = true;
     }
 
     /**
@@ -1921,6 +2286,17 @@ public final class SelfTest {
         for (int i = -1; i <= 1; i++) {
             for (int j = -1; j <= 1; j++) {
                 if ((i != 0 || j != 0) && level.getTile(x + i, y + j) instanceof necesse.level.gameTile.LavaTile) return true;
+            }
+        }
+        return false;
+    }
+
+    /** A neighbour of the block was lava before the last debug-recorded processing. */
+    private static boolean touchedLava(int x, int y) {
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+                int[] orig = WorldGenRandomizer.lastOriginals.get(new Point(x + i, y + j));
+                if ((i != 0 || j != 0) && orig != null && necesse.engine.registries.TileRegistry.getTile(orig[0]) instanceof necesse.level.gameTile.LavaTile) return true;
             }
         }
         return false;

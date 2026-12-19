@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import necesse.engine.registries.IncursionPerksRegistry;
 import necesse.engine.registries.ObjectLayerRegistry;
 import necesse.engine.registries.ObjectRegistry;
 import necesse.engine.registries.TileRegistry;
@@ -28,12 +29,24 @@ import necesse.level.gameObject.GameObject;
 import necesse.level.gameTile.GameTile;
 import necesse.level.maps.CaveLevel;
 import necesse.level.maps.DeepCaveLevel;
+import necesse.level.maps.IncursionLevel;
 import necesse.level.maps.Level;
 import necesse.level.maps.SurfaceLevel;
 import necesse.level.maps.biomes.dungeon.DungeonArenaLevel;
 import necesse.level.maps.biomes.dungeon.DungeonLevel;
 import necesse.level.maps.biomes.temple.TempleArenaLevel;
 import necesse.level.maps.biomes.temple.TempleLevel;
+import necesse.level.maps.incursion.AltarData;
+import necesse.level.maps.incursion.CrystalHollowIncursionLevel;
+import necesse.level.maps.incursion.DesertDeepCaveIncursionLevel;
+import necesse.level.maps.incursion.ForestDeepCaveIncursionLevel;
+import necesse.level.maps.incursion.GraveyardIncursionLevel;
+import necesse.level.maps.incursion.ScrapyardIncursionLevel;
+import necesse.level.maps.incursion.SettlementRuinsIncursionLevel;
+import necesse.level.maps.incursion.SlimeCaveIncursionLevel;
+import necesse.level.maps.incursion.SnowDeepCaveIncursionLevel;
+import necesse.level.maps.incursion.SpiderCastleIncursionLevel;
+import necesse.level.maps.incursion.SwampDeepCaveIncursionLevel;
 import necesse.level.maps.regionSystem.Region;
 import srs.core.SRS;
 import srs.core.SeedRandom;
@@ -41,7 +54,8 @@ import srs.core.SeedRandom;
 /**
  * Feature 19: rewrites every newly generated region of the surface, cave and deep cave, block by block, right after
  * the game generated it (presets included) and before it is lit and sent to clients. Stage 2 ({@link #processLevel}):
- * a new Dungeon or Temple, whole, right after its generation.
+ * a new Dungeon or Temple, whole, right after its generation. Stage 3 ({@link #processIncursion}): a new incursion,
+ * whole, the same way.
  * <p>
  * The decisions ({@link #decideTile}, {@link #decideObject}) are pure: they only read the pools and a hash of the seed,
  * the level and the position, so the same block always becomes the same thing on any machine.
@@ -76,9 +90,21 @@ public final class WorldGenRandomizer {
     private static final int LOGGED_ERRORS = 3;
     /** The Temple shrine (TempleShrinePreset, 5x6) around its epic painting, which the preset puts at (2,2). */
     public static final int SHRINE_LEFT = 2, SHRINE_TOP = 2, SHRINE_WIDTH = 5, SHRINE_HEIGHT = 6;
+    /**
+     * Stage 3, outside the total chaos: the radius kept around an incursion's return portal (the game clears a circle
+     * 30 wide there, 45 with the bigger arena perk, and the boss fight happens in it).
+     */
+    public static final int INCURSION_ARENA_RADIUS = 16, INCURSION_ARENA_RADIUS_BIG = 23;
+    /** The incursion levels stage 3 processes, by exact class (the Moon and Sun arenas are left out). */
+    private static final Set<Class<?>> INCURSION_LEVELS = new HashSet<>(java.util.Arrays.<Class<?>>asList(
+            SlimeCaveIncursionLevel.class, GraveyardIncursionLevel.class, SpiderCastleIncursionLevel.class,
+            ForestDeepCaveIncursionLevel.class, ScrapyardIncursionLevel.class, SnowDeepCaveIncursionLevel.class,
+            SwampDeepCaveIncursionLevel.class, CrystalHollowIncursionLevel.class, DesertDeepCaveIncursionLevel.class,
+            SettlementRuinsIncursionLevel.class));
 
     private static final AtomicInteger processed = new AtomicInteger();
     private static final AtomicInteger processedLevels = new AtomicInteger();
+    private static final AtomicInteger processedIncursions = new AtomicInteger();
     private static final AtomicInteger errors = new AtomicInteger();
     private static final Map<String, List<GameObject>> tierPools = new ConcurrentHashMap<>();
     private static volatile List<GameTile> solidTiles;
@@ -93,6 +119,11 @@ public final class WorldGenRandomizer {
     /** Dungeons and Temples processed whole ({@link #processLevel}). */
     public static int processedLevels() {
         return processedLevels.get();
+    }
+
+    /** Incursions processed whole ({@link #processIncursion}). */
+    public static int processedIncursions() {
+        return processedIncursions.get();
     }
 
     /** Exceptions caught while processing a region or a level (it keeps whatever was written so far). */
@@ -237,7 +268,7 @@ public final class WorldGenRandomizer {
         if (level == null || region == null || !WorldGenPools.active() || level.isClient()) return;
         if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
         try {
-            apply(level, region, regionCentres(level, region), Collections.<Rectangle>emptyList(), (boolean[]) null);
+            apply(level, region, regionCentres(level, region), null, null);
             processed.incrementAndGet();
         } catch (Throwable t) {
             failed("a regiao " + region.regionX + "x" + region.regionY + " de " + level.getIdentifier(), t);
@@ -256,62 +287,157 @@ public final class WorldGenRandomizer {
         // Subclasses from other mods are left alone too (a non-goal)
         if (level instanceof DungeonArenaLevel || level instanceof TempleArenaLevel) return;
         if (level.getClass() != DungeonLevel.class && level.getClass() != TempleLevel.class) return;
-        boolean record = debug;
         long start = System.nanoTime();
         try {
-            Set<Integer> epic = new HashSet<>();
-            if (level instanceof TempleLevel) {
-                for (String id : PaintingSelectionTable.epicPaintings.keySet()) {
-                    int objectID = ObjectRegistry.getObjectID(id);
-                    if (objectID > 0) epic.add(objectID);
-                }
-            }
-            int layers = ObjectLayerRegistry.getTotalLayers();
-            List<Point> centres = new ArrayList<>();
-            List<Rectangle> keep = new ArrayList<>();
-            List<Region> regions = new ArrayList<>();
-            for (int rx = 0; rx < level.regionManager.getRegionsWidth(); rx++) {
-                for (int ry = 0; ry < level.regionManager.getRegionsHeight(); ry++) {
-                    // the generation set every tile, so every region is loaded (loading one here would generate it)
-                    Region region = level.regionManager.getRegion(rx, ry, false);
-                    if (region == null) continue;
-                    regions.add(region);
-                    for (int x = 0; x < region.tileWidth; x++) {
-                        for (int y = 0; y < region.tileHeight; y++) {
-                            int tx = region.tileXOffset + x;
-                            int ty = region.tileYOffset + y;
-                            if (WorldGenPools.isEntrance(ObjectRegistry.getObject(region.objectLayer.getObjectIDByRegion(0, x, y)))) {
-                                centres.add(new Point(tx, ty));
-                            }
-                            for (int layer = 0; layer < layers && !epic.isEmpty(); layer++) {
-                                if (epic.contains(region.objectLayer.getObjectIDByRegion(layer, x, y))) {
-                                    keep.add(new Rectangle(tx - SHRINE_LEFT, ty - SHRINE_TOP, SHRINE_WIDTH, SHRINE_HEIGHT));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            synchronized (level.entityManager.lock) {
-                for (Mob m : level.entityManager.mobs) {
-                    if (!m.removed()) centres.add(new Point(m.getTileX(), m.getTileY()));
-                }
-            }
-            boolean total = "total".equals(mode());
-            // the level as generated, for the path repair (written nowhere yet)
-            Snapshot original = total ? null : capture(level);
-            boolean[] preserved = new boolean[level.tileWidth * level.tileHeight];
-            for (Region region : regions) apply(level, region, centres, keep, preserved);
-            // the per-region pass computed each region's shores against its neighbours' old tiles
-            level.liquidManager.calculateShores();
-            dropInvalid(level, preserved, record);
-            int restored = total ? 0 : repairPaths(level, original);
+            List<Region> regions = loadedRegions(level);
+            boolean[] keep = level instanceof TempleLevel ? shrineMask(level, regions) : null;
+            int restored = processWhole(level, regions, new ArrayList<Point>(), keep, true);
             processedLevels.incrementAndGet();
             SRS.log("mundo: nivel " + level.getIdentifier() + " processado em " + (System.nanoTime() - start) / 1000000L + " ms, "
                     + restored + " blocos do caminho restaurados");
         } catch (Throwable t) {
             failed("o nivel " + level.getIdentifier(), t);
         }
+    }
+
+    /**
+     * Stage 3: called on exit of BiomeMissionIncursionData.getNewIncursionLevel (not when it threw). Every mission
+     * reaches it through super before it makes the level a server level and adds its event, so the extraction count
+     * sees the drawn level; what runs after (perks and modifiers on the generated level) stays as the game puts it. Only
+     * the 10 incursion levels, by exact class: never the Moon and Sun arenas, nor subclasses from other mods. Like stage
+     * 2, on the whole level, plus the return portal as a ring centre; every block holding an extraction object is kept
+     * in every mode (the extraction mission counts them), and outside the total chaos so is the arena circle around the
+     * return portal, where the boss fight happens. No path repair: incursions are open caves.
+     */
+    public static void processIncursion(IncursionLevel level, AltarData altarData) {
+        if (level == null || !WorldGenPools.incursionsActive() || level.isClient()) return;
+        if (!INCURSION_LEVELS.contains(level.getClass())) return;
+        long start = System.nanoTime();
+        try {
+            List<Region> regions = loadedRegions(level);
+            Point portal = level.getReturnPortalPosition();
+            Point portalTile = new Point(Math.floorDiv(portal.x, 32), Math.floorDiv(portal.y, 32));
+            List<Point> centres = new ArrayList<>();
+            centres.add(portalTile);
+            int radius = -1;
+            if (!"total".equals(mode())) {
+                radius = altarData != null && altarData.hasPerk(IncursionPerksRegistry.BIGGER_ARENA) ? INCURSION_ARENA_RADIUS_BIG : INCURSION_ARENA_RADIUS;
+            }
+            processWhole(level, regions, centres, incursionMask(level, regions, portalTile, radius), false);
+            processedIncursions.incrementAndGet();
+            SRS.log("mundo: nivel " + level.getIdentifier() + " processado em " + (System.nanoTime() - start) / 1000000L + " ms ("
+                    + level.getClass().getSimpleName() + ", arena de raio " + radius + ")");
+        } catch (Throwable t) {
+            failed("a incursao " + level.getIdentifier(), t);
+        }
+    }
+
+    /** Every region of a fixed-size level: the generation set every tile, so every region is loaded (loading one here would generate it). */
+    private static List<Region> loadedRegions(Level level) {
+        List<Region> regions = new ArrayList<>();
+        for (int rx = 0; rx < level.regionManager.getRegionsWidth(); rx++) {
+            for (int ry = 0; ry < level.regionManager.getRegionsHeight(); ry++) {
+                Region region = level.regionManager.getRegion(rx, ry, false);
+                if (region != null) regions.add(region);
+            }
+        }
+        return regions;
+    }
+
+    /**
+     * The whole-level pass of stages 2 and 3. {@code centres}: safe ring centres besides every layer 0 entrance and every
+     * mob of the level, which are added here (a ring is never cut at a region border). {@code keep}: blocks
+     * ({@code x * level.tileHeight + y}) left exactly as generated in every mode, or null. {@code repair}: outside the
+     * total chaos, put back a walkable path from each exit to the arena entrance ({@link #repairPaths}). Then every
+     * region goes through the same pass as in stage 1, and the shores and object validity are checked on the whole
+     * level. Returns how many blocks the repair put back.
+     */
+    private static int processWhole(Level level, List<Region> regions, List<Point> centres, boolean[] keep, boolean repair) {
+        boolean record = debug;
+        for (Region region : regions) {
+            for (int x = 0; x < region.tileWidth; x++) {
+                for (int y = 0; y < region.tileHeight; y++) {
+                    if (WorldGenPools.isEntrance(ObjectRegistry.getObject(region.objectLayer.getObjectIDByRegion(0, x, y)))) {
+                        centres.add(new Point(region.tileXOffset + x, region.tileYOffset + y));
+                    }
+                }
+            }
+        }
+        synchronized (level.entityManager.lock) {
+            for (Mob m : level.entityManager.mobs) {
+                if (!m.removed()) centres.add(new Point(m.getTileX(), m.getTileY()));
+            }
+        }
+        boolean total = "total".equals(mode());
+        // the level as generated, for the path repair (written nowhere yet)
+        Snapshot original = repair && !total ? capture(level) : null;
+        boolean[] preserved = new boolean[level.tileWidth * level.tileHeight];
+        for (Region region : regions) apply(level, region, centres, keep, preserved);
+        // the per-region pass computed each region's shores against its neighbours' old tiles
+        level.liquidManager.calculateShores();
+        dropInvalid(level, preserved, record);
+        return original == null ? 0 : repairPaths(level, original);
+    }
+
+    /** The Temple shrine (TempleShrinePreset, 5x6) around each epic painting, on any layer; null when there is none. */
+    private static boolean[] shrineMask(Level level, List<Region> regions) {
+        Set<Integer> epic = new HashSet<>();
+        for (String id : PaintingSelectionTable.epicPaintings.keySet()) {
+            int objectID = ObjectRegistry.getObjectID(id);
+            if (objectID > 0) epic.add(objectID);
+        }
+        int layers = ObjectLayerRegistry.getTotalLayers();
+        int w = level.tileWidth;
+        int h = level.tileHeight;
+        boolean[] keep = null;
+        for (Region region : regions) {
+            for (int x = 0; x < region.tileWidth; x++) {
+                for (int y = 0; y < region.tileHeight; y++) {
+                    for (int layer = 0; layer < layers && !epic.isEmpty(); layer++) {
+                        if (!epic.contains(region.objectLayer.getObjectIDByRegion(layer, x, y))) continue;
+                        if (keep == null) keep = new boolean[w * h];
+                        int sx = region.tileXOffset + x - SHRINE_LEFT;
+                        int sy = region.tileYOffset + y - SHRINE_TOP;
+                        for (int kx = Math.max(0, sx); kx < Math.min(w, sx + SHRINE_WIDTH); kx++) {
+                            for (int ky = Math.max(0, sy); ky < Math.min(h, sy + SHRINE_HEIGHT); ky++) keep[kx * h + ky] = true;
+                        }
+                    }
+                }
+            }
+        }
+        return keep;
+    }
+
+    /**
+     * What an incursion keeps as generated: every block with an extraction object on any layer and, when
+     * {@code radius >= 0}, the circle of that radius around the return portal.
+     */
+    private static boolean[] incursionMask(Level level, List<Region> regions, Point portal, int radius) {
+        int w = level.tileWidth;
+        int h = level.tileHeight;
+        int layers = ObjectLayerRegistry.getTotalLayers();
+        boolean[] keep = new boolean[w * h];
+        for (Region region : regions) {
+            for (int x = 0; x < region.tileWidth; x++) {
+                for (int y = 0; y < region.tileHeight; y++) {
+                    for (int layer = 0; layer < layers; layer++) {
+                        if (region.objectLayer.getObjectByRegion(layer, x, y).isIncursionExtractionObject) {
+                            keep[(region.tileXOffset + x) * h + region.tileYOffset + y] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (radius < 0) return keep;
+        for (int x = Math.max(0, portal.x - radius); x <= Math.min(w - 1, portal.x + radius); x++) {
+            for (int y = Math.max(0, portal.y - radius); y <= Math.min(h - 1, portal.y + radius); y++) {
+                int dx = x - portal.x;
+                int dy = y - portal.y;
+                if (dx * dx + dy * dy <= radius * radius) keep[x * h + y] = true;
+            }
+        }
+        return keep;
     }
 
     /** The tile and every layer's object and rotation of each block of a fixed-size level. */
@@ -538,11 +664,12 @@ public final class WorldGenRandomizer {
 
     /**
      * The per-region pass both stages share. {@code centres}: safe ring centres besides the ladders and entrances in
-     * the region (a centre may lie outside it: only the ring blocks inside are marked). {@code keep}: rectangles left
-     * exactly as generated (tile and every layer), in every mode. {@code preservedOut}: when not null (a fixed-size
-     * level), its {@code x * level.tileHeight + y} entries are set for the preserved blocks of the region.
+     * the region (a centre may lie outside it: only the ring blocks inside are marked). {@code keep}: when not null (a
+     * fixed-size level), its {@code x * level.tileHeight + y} entries mark the blocks left exactly as generated (tile
+     * and every layer), in every mode. {@code preservedOut}: when not null (a fixed-size level), its entries are set
+     * for the preserved blocks of the region.
      */
-    private static void apply(Level level, Region region, List<Point> centres, List<Rectangle> keep, boolean[] preservedOut) {
+    private static void apply(Level level, Region region, List<Point> centres, boolean[] keep, boolean[] preservedOut) {
         String mode = mode();
         boolean total = "total".equals(mode);
         long key = levelKey(level);
@@ -592,9 +719,7 @@ public final class WorldGenRandomizer {
                         preserved[i] = true;
                     }
                 }
-                for (int k = 0; k < keep.size() && !preserved[i]; k++) {
-                    if (keep.get(k).contains(x, y)) preserved[i] = true;
-                }
+                if (keep != null && keep[x * level.tileHeight + y]) preserved[i] = true;
             }
         }
 
