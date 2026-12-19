@@ -17,7 +17,14 @@ a area seja gerada pelo proprio jogo como outro bioma.
     inclusive masmorra, templo, vila pirata e os das incursoes. Ex.: floresta com terreno de deserto, mobs e musica do
     cemiterio.
 - O spawn do mundo fica sempre num bioma da superficie: no modo `allbiomes`, a identidade da floresta (o bioma onde o
-  jogo poe o spawn, `SpawnTileFinder.SPAWN_BIOME`) so sorteia entre os 5 da superficie.
+  jogo poe o spawn, `SpawnTileFinder.SPAWN_BIOME`) so sorteia entre os 5 da superficie. Isso nao basta: o
+  `SpawnTileFinder` so confere floresta em 8 pontos a 6 regioes de distancia (ou usa a media de uma secao), e em cerca
+  de 1 mundo em 20 o bloco do spawn tem outra origem. Por isso, na superficie, todo bloco a ate 64 blocos (distancia
+  euclidiana) do `defaultSpawnTile` grava o bioma do terreno (um dos 5, o que o modo `biomes` gravaria) em vez da
+  identidade (`BiomeSwap.SPAWN_SURFACE_RADIUS`, na mesma regravacao de antes dos presets). 64 e o alcance que o jogo
+  gera em volta do spawn ao criar o mundo e cobre o anel onde nascem os inimigos (700 a 1400 px, ate cerca de 44
+  blocos) de quem anda ate 20 blocos do spawn. O spawn e conhecido antes da primeira regiao da superficie ser gerada
+  (`WorldEntity.initServer`) e nunca muda depois, entao o mesmo mundo sempre gera igual.
 - Abordagem B (escolhida): a troca vale **so na geracao de cada area**. O planejamento do mundo (onde fica o spawn, as
   estruturas ligadas a bioma: entrada da masmorra, vila pirata, templo do deserto, arenas de chefe, vilas) continua
   como o jogo fez com o mapa original. Assim a floresta do spawn ja nasce como outro bioma, e as estruturas aparecem
@@ -119,6 +126,8 @@ a area seja gerada pelo proprio jogo como outro bioma.
   tem areia); cavernas e uma caverna profunda abaixo tambem; o bioma gravado ja e a identidade quando os presets da
   area comecam (`wgb-presets`).
 - Fora da geracao: `getLazyBiomeID` e o spawn do mundo continuam os do jogo.
+- Spawn (`wgb-spawn`): o bloco do spawn e todo bloco a ate 64 blocos dele gravam um bioma da superficie, qualquer que
+  seja a origem.
 - Desligado/modo de blocos: nada trocado.
 - Mobs: um mob sorteado da tabela de uma area trocada vem da tabela do bioma de identidade; em `allbiomes`, um sorteio
   em cada bioma de identidade possivel, na superficie e na caverna, nao lanca excecao.
@@ -134,7 +143,8 @@ a area seja gerada pelo proprio jogo como outro bioma.
 ## Anti-objetivos
 
 - Crash ou area que falha ao gerar (o jogo enche de agua uma area cuja geracao lancou excecao).
-- Comeco impossivel: o spawn tem de ser num terreno e identidade de superficie.
+- Comeco impossivel: o spawn, e tudo a ate 64 blocos dele, tem de ser num terreno e identidade de superficie
+  (`wgb-spawn` confere cada bloco do raio).
 - Entrada, escada ou estrutura de progressao que some ou fica inacessivel.
 - Mundo diferente com a mesma seed.
 

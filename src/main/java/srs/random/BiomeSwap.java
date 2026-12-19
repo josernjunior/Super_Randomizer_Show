@@ -259,11 +259,76 @@ public final class BiomeSwap {
         rewriteIdentity(level, region);
     }
 
-    /** Every block holding a swapped terrain gets the identity of the biome it came from. */
+    /**
+     * Radius in tiles, around the world's spawn tile on the surface, where allbiomes keeps the terrain biome (a surface
+     * biome) instead of writing the identity. 64 is the range WorldEntity.initServer generates around the spawn when the
+     * world is created, and it covers the hostile mob spawn ring (Mob.MOB_SPAWN_AREA: 700 to 1400 pixels, up to about 44
+     * tiles) of a player who walks up to 20 tiles from the spawn. SpawnTileFinder only checks forest at 8 points 6
+     * regions away (or falls back to a section average), so the spawn tile itself can be in another origin biome.
+     */
+    public static final int SPAWN_SURFACE_RADIUS = 64;
+
+    private static volatile java.lang.reflect.Field hasFoundSpawnField;
+    private static volatile boolean warnedNoSpawn;
+
+    /**
+     * The world's spawn tile when blocks of this level around it keep a surface identity, else null: only the surface
+     * level, only once the spawn was found. WorldEntity.initServer sets defaultSpawnTile (with hasFoundSpawn) right after
+     * SpawnTileFinder, which only reads the generator stack and the preset plans, and before it loads the first surface
+     * regions; a loaded world sets both on load. defaultSpawnTile is the found spawn and never changes afterwards (the
+     * creative "set world spawn" only moves spawnTile), so the same world always generates the same way.
+     */
+    public static java.awt.Point spawnAreaCentre(Level level) {
+        // the main menu's background SurfaceLevel has no server and a debug world entity that never finds a spawn
+        if (level == null || !level.isServer() || level.getClass() != SurfaceLevel.class
+                || !necesse.engine.util.LevelIdentifier.SURFACE_IDENTIFIER.equals(level.getIdentifier())) return null;
+        necesse.engine.world.WorldEntity world = level.getWorldEntity();
+        if (world == null) return null;
+        java.awt.Point tile = world.defaultSpawnTile != null ? world.defaultSpawnTile : world.spawnTile;
+        if (tile == null) return null;
+        if (!hasFoundSpawn(world)) {
+            if (!warnedNoSpawn) {
+                warnedNoSpawn = true;
+                SRS.warn("mundo: regiao da superficie gerada antes de o jogo achar o spawn; a area do spawn nao foi garantida nela");
+            }
+            return null;
+        }
+        return tile;
+    }
+
+    /** True when the block is within {@link #SPAWN_SURFACE_RADIUS} of the centre (null: never). */
+    public static boolean inSpawnArea(java.awt.Point centre, int tileX, int tileY) {
+        if (centre == null) return false;
+        long dx = tileX - centre.x;
+        long dy = tileY - centre.y;
+        return dx * dx + dy * dy <= (long) SPAWN_SURFACE_RADIUS * SPAWN_SURFACE_RADIUS;
+    }
+
+    private static boolean hasFoundSpawn(necesse.engine.world.WorldEntity world) {
+        try {
+            java.lang.reflect.Field f = hasFoundSpawnField;
+            if (f == null) {
+                f = necesse.engine.world.WorldEntity.class.getDeclaredField("hasFoundSpawn");
+                f.setAccessible(true);
+                hasFoundSpawnField = f;
+            }
+            return f.getBoolean(world);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * Every block holding a swapped terrain gets the identity of the biome it came from, except, on the surface, the
+     * blocks within {@link #SPAWN_SURFACE_RADIUS} of the spawn, which keep their terrain (a surface biome, what the
+     * biomes mode records), so a new player never starts among dungeon, temple or incursion mobs.
+     */
     private static void rewriteIdentity(Level level, Region region) {
         try {
+            java.awt.Point spawn = spawnAreaCentre(level);
             for (int x = 0; x < region.tileWidth; x++) {
                 for (int y = 0; y < region.tileHeight; y++) {
+                    if (inSpawnArea(spawn, region.tileXOffset + x, region.tileYOffset + y)) continue;
                     int terrain = region.biomeLayer.getBiomeIDByRegion(x, y);
                     int identity = identityForTerrain(terrain);
                     if (identity >= 0 && identity != terrain) region.biomeLayer.setBiomeByRegion(x, y, identity);
