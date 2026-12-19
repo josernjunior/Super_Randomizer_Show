@@ -52,12 +52,25 @@ public final class WorldGenPools {
         return SRS.settings().worldGen;
     }
 
+    /** The two biome swap modes: the game generates each new area as another biome instead of swapping blocks. */
+    public static final String BIOMES = "biomes";
+    public static final String ALL_BIOMES = "allbiomes";
+
+    public static boolean biomeMode() {
+        String m = SRS.settings().worldGenMode;
+        return active() && (BIOMES.equals(m) || ALL_BIOMES.equals(m));
+    }
+
+    public static boolean blockMode() {
+        return active() && !biomeMode();
+    }
+
     public static boolean dungeonsActive() {
-        return active() && SRS.settings().worldGenDungeons;
+        return blockMode() && SRS.settings().worldGenDungeons;
     }
 
     public static boolean incursionsActive() {
-        return active() && SRS.settings().worldGenIncursions;
+        return blockMode() && SRS.settings().worldGenIncursions;
     }
 
     public static void build() {

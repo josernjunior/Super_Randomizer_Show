@@ -671,6 +671,9 @@ public final class SelfTest {
             } catch (Throwable t) {
                 fail(failures, "mundo-pools", t);
             }
+            if (WorldGenPools.biomeMode()) {
+                log.accept("mundo: modo de biomas, testes de blocos pulados");
+            } else {
             // 19 - mundo: regiao
             try {
                 testWorldGen(server, level, tile, failures, log);
@@ -697,6 +700,7 @@ public final class SelfTest {
             } finally {
                 WorldGenRandomizer.debug = false;
                 if (veins != null) System.arraycopy(veins, 0, veinOrder(), 0, veins.length);
+            }
             }
         }
 

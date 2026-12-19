@@ -174,8 +174,8 @@ public class SRSCommand extends ModularChatCommand {
                         + ", diario de aventura " + onOff(s.questRewardsJournal) + ")"
                         + " | 18 Pesca: iscas " + onOff(s.fishingBaitPower) + ", varas " + onOff(s.fishingRodPower)
                         + ", pescaria " + onOff(s.fishingCatches) + " (" + s.fishingCatchesMode + ")"
-                        + " | 19 Mundo: " + onOff(s.worldGen) + " (" + s.worldGenMode + ")" + (s.worldGen && s.worldGenDungeons ? " + Dungeon/Templo" : "")
-                        + (s.worldGen && s.worldGenIncursions ? " + Incursoes" : ""));
+                        + " | 19 Mundo: " + onOff(s.worldGen) + " (" + s.worldGenMode + ")" + (s.worldGen && !biomeMode(s) && s.worldGenDungeons ? " + Dungeon/Templo" : "")
+                        + (s.worldGen && !biomeMode(s) && s.worldGenIncursions ? " + Incursoes" : ""));
                 if (!pending().fingerprint().equals(s.fingerprint())) {
                     log.add("Ha mudancas salvas no arquivo que so valem depois de reiniciar (seed salva: " + pending().seed + ").");
                 }
@@ -184,6 +184,10 @@ public class SRSCommand extends ModularChatCommand {
                 log.add("Comandos: /srs seed <n|random>, /srs toggle <opcao>, /srs set <opcao> <valor>, /srs get <opcao>, /srs options, /srs spoiler, /srs reset, /srs test");
             }
         }
+    }
+
+    private static boolean biomeMode(srs.SRSSettings s) {
+        return "biomes".equals(s.worldGenMode) || "allbiomes".equals(s.worldGenMode);
     }
 
     private static String onOff(boolean b) {

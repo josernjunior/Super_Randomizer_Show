@@ -242,7 +242,7 @@ public final class WorldGenRandomizer {
      * multi-tile objects (one missing piece would break the rest) or an object whose entity holds items.
      */
     public static void clearArrival(necesse.engine.network.server.Server server, Level level, int tileX, int tileY) {
-        if (server == null || level == null || !WorldGenPools.active() || level.isClient()) return;
+        if (server == null || level == null || !WorldGenPools.blockMode() || level.isClient()) return;
         if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
         int layers = ObjectLayerRegistry.getTotalLayers();
         for (int i = -1; i <= 1; i++) {
@@ -267,7 +267,7 @@ public final class WorldGenRandomizer {
 
     /** Called on exit of the generateRegion of the surface, cave and deep cave levels (not when it threw). */
     public static void process(Level level, Region region) {
-        if (level == null || region == null || !WorldGenPools.active() || level.isClient()) return;
+        if (level == null || region == null || !WorldGenPools.blockMode() || level.isClient()) return;
         if (!(level instanceof SurfaceLevel) && !(level instanceof CaveLevel) && !(level instanceof DeepCaveLevel)) return;
         try {
             apply(level, region, regionCentres(level, region), null, null);
