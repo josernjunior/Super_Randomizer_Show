@@ -137,6 +137,7 @@ public final class WorldGenPools {
         out.add("Dungeon e Templo: " + (SRS.settings().worldGenDungeons ? "sim" : "nao"));
         out.add("Incursoes: " + (SRS.settings().worldGenIncursions ? "sim" : "nao"));
         if ("total".equalsIgnoreCase(SRS.settings().worldGenMode)) out.add("Densidade de objetos: " + SRS.settings().worldGenDensity);
+        out.addAll(BiomeSwap.spoilerLines());
         out.add(tiles.size() + " chaos: " + counts(tilesByCategory));
         out.add(objects.size() + " objetos: " + counts(objectsByCategory));
         out.add("Tabelas de bau (" + loot.size() + "): " + String.join(", ", loot.keySet()));

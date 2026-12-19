@@ -671,6 +671,12 @@ public final class SelfTest {
             } catch (Throwable t) {
                 fail(failures, "mundo-pools", t);
             }
+            // 19 - mundo: biomas (puro)
+            try {
+                testBiomeSwap(failures, log);
+            } catch (Throwable t) {
+                fail(failures, "wgb", t);
+            }
             if (WorldGenPools.biomeMode()) {
                 log.accept("mundo: modo de biomas, testes de blocos pulados");
             } else {
@@ -2684,6 +2690,38 @@ public final class SelfTest {
             sb.append(e[1]);
         }
         return sb.toString();
+    }
+
+    private static void testBiomeSwap(Map<String, Integer> failures, Consumer<String> log) {
+        for (long seed = 0; seed < 50; seed++) {
+            Map<String, String> t = srs.random.BiomeSwap.terrainMap(seed);
+            if (!t.keySet().equals(new HashSet<>(srs.random.BiomeSwap.SURFACE)) || !new HashSet<>(t.values()).equals(new HashSet<>(srs.random.BiomeSwap.SURFACE))) {
+                fail(failures, "wgb-derangement", new IllegalStateException("nao e bijecao, seed " + seed + ": " + t));
+            }
+            for (Map.Entry<String, String> e : t.entrySet()) {
+                if (e.getKey().equals(e.getValue())) fail(failures, "wgb-derangement", new IllegalStateException("ponto fixo, seed " + seed + ": " + t));
+            }
+            Map<String, String> id = srs.random.BiomeSwap.identityMap(seed, WorldGenPools.ALL_BIOMES);
+            if (!id.keySet().equals(new HashSet<>(srs.random.BiomeSwap.SURFACE))) {
+                fail(failures, "wgb-identity", new IllegalStateException("origens erradas, seed " + seed + ": " + id));
+            }
+            for (Map.Entry<String, String> e : id.entrySet()) {
+                if (!srs.random.BiomeSwap.ALL_CANDIDATES.contains(e.getValue()) || srs.random.BiomeSwap.EXCLUDED_IDENTITIES.contains(e.getValue())) {
+                    fail(failures, "wgb-identity", new IllegalStateException("identidade invalida, seed " + seed + ": " + e));
+                }
+            }
+            if (!srs.random.BiomeSwap.SURFACE.contains(id.get("forest"))) {
+                fail(failures, "wgb-identity", new IllegalStateException("forest fora da superficie, seed " + seed + ": " + id));
+            }
+            if (!srs.random.BiomeSwap.identityMap(seed, WorldGenPools.BIOMES).equals(t)) {
+                fail(failures, "wgb-identity", new IllegalStateException("biomes != terreno, seed " + seed));
+            }
+            if (!t.equals(srs.random.BiomeSwap.terrainMap(seed)) || !id.equals(srs.random.BiomeSwap.identityMap(seed, WorldGenPools.ALL_BIOMES))) {
+                fail(failures, "wgb-deterministic", new IllegalStateException("seed " + seed));
+            }
+        }
+        long cur = SRS.seed();
+        log.accept("Biomas: terreno " + srs.random.BiomeSwap.terrainMap(cur) + ", identidade " + srs.random.BiomeSwap.identityMap(cur, WorldGenPools.ALL_BIOMES));
     }
 
     static void fail(Map<String, Integer> failures, String what, Throwable e) {

@@ -113,6 +113,7 @@ public class SuperRandomizerShow {
         QuestRewardRandomizer.build();
         FishingRandomizer.build();
         WorldGenPools.build();
+        srs.random.BiomeSwap.build();
         // Last, so no randomizer sees the changed value
         ProgressionDrops.setLadderValue();
     }
