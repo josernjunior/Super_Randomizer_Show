@@ -38,12 +38,13 @@ public final class VisualGroups {
     /**
      * Masks, overlays and color tables never swap, in any folder or group (the hair colors are in the hair folder).
      * Masks are solid white shapes the game cuts other pictures with: a helmet's hair mask (player/armor/X_hairmask),
-     * a bed's, a mount's or a burrowing boss's (X_mask), the swimming and riding masks. Drawn as a picture, one is a
-     * solid block of color (the default shoes taking a hair mask drew one behind the player), and a picture used as a
-     * mask cuts the wrong shape.
+     * the swimming and riding masks. Drawn as a picture, one is a solid block of color (the default shoes taking a hair
+     * mask drew one behind the player), and a picture used as a mask cuts the wrong shape. A family's own mask (X_mask:
+     * a bed's, a mount's, a burrowing boss's) is a part ({@link #PART}): it travels with its family, and in the modes
+     * any/anyresize it only ever takes another family's mask.
      */
     public static boolean isTechnical(String folder, String name) {
-        return TECHNICAL.contains(folder + "/" + name) || name.endsWith("_hairmask") || name.endsWith("_mask");
+        return TECHNICAL.contains(folder + "/" + name) || name.endsWith("_hairmask");
     }
 
     private static final Pattern TREES = Pattern.compile(".*(tree|treestump|treestumproots|sapling)$|^bonsaitree\\d*$|^deadwood$");

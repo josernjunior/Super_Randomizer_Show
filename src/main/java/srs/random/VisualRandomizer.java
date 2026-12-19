@@ -42,6 +42,8 @@ import srs.core.Spoiler;
  */
 public final class VisualRandomizer {
 
+    /** The mask part of a family (a bed's, a mount's...): it only swaps with another family's mask. */
+    private static final String MASK = "_mask";
     private static final Pattern PART = Pattern.compile("^(.+?)(_?arms_left|_?arms_right|_shadow|_front|_back|_glow|_mask|_left|_right|_top|_bottom|_head|_body|_feet|_light|_lights)$");
 
     /** The swaps textures are loaded with (variant 0). */
@@ -220,7 +222,8 @@ public final class VisualRandomizer {
     /**
      * Modes any and anyresize: every family of every chosen folder and group (mob parts on their own with the Funny
      * Bugged Swap) swaps with any other, whatever its size. A part takes the same part of the new family, or its main
-     * picture when it has no such part. Both modes share the swaps: only the way the picture is fitted differs.
+     * picture (else its first part that isn't a mask) when it has no such part. A mask only takes the new family's
+     * mask and otherwise keeps its own file. Both modes share the swaps: only the way the picture is fitted differs.
      */
     private static void buildAnyVariant(int v, Map<String, String> out, Map<String, Map<String, Map<String, Tex>>> families,
                                         Map<String, Map<String, Map<String, Tex>>> groupFamilies, boolean bugged, List<String> lines) {
@@ -249,14 +252,21 @@ public final class VisualRandomizer {
                 if (target.equals(key)) continue;
                 Map<String, Tex> from = pool.get(key);
                 Map<String, Tex> to = pool.get(target);
-                List<String> toParts = new ArrayList<>(to.keySet());
+                // fallback parts: never a mask, which drawn as a picture is a solid block
+                List<String> toParts = new ArrayList<>();
+                for (String p : to.keySet()) {
+                    if (!p.equals(MASK)) toParts.add(p);
+                }
                 Collections.sort(toParts);
                 List<String> parts = new ArrayList<>(from.keySet());
                 Collections.sort(parts);
                 for (String part : parts) {
                     Tex b = to.get(part);
+                    // a mask only takes the new family's mask; without one it keeps its own file
+                    if (b == null && part.equals(MASK)) continue;
                     if (b == null) b = to.get("");
-                    if (b == null) b = to.get(toParts.get(0));
+                    if (b == null && !toParts.isEmpty()) b = to.get(toParts.get(0));
+                    if (b == null) continue;
                     Tex a = from.get(part);
                     out.put(a.path, b.path);
                     lines.add("[qualquer] " + a.path + " -> " + b.path);
