@@ -975,7 +975,8 @@ public final class SelfTest {
             fail(failures, "wg-chest", new IllegalStateException(stats[2] + " baus sorteados com itens e " + stats[3] + " vazios"));
         }
         testRings(level, spawn, failures);
-        testArrival(server, level, spawn, failures);
+        testArrival(server, level, spawn, true, failures);
+        testArrival(server, level, spawn, false, failures);
         log.accept("Mundo (" + mode + "): " + WorldGenRandomizer.processedRegions() + " regioes processadas, regiao de teste "
                 + stats[0] + " chaos e " + stats[1] + " objetos trocados (" + offsets.length + " regioes de teste, " + stats[2]
                 + " baus sorteados com itens, " + stats[3] + " vazios, " + stats[4] + " mobs, assinatura " + Integer.toHexString(stats[5]) + ")");
@@ -1055,7 +1056,7 @@ public final class SelfTest {
      * wg-arrival: walls and water around a ladder placed by clearAndPlaceLadder (what a player arrives on) must go
      * away, while the ladder stays at the centre and nothing blocks the exit.
      */
-    private static void testArrival(Server server, Level level, Point spawn, Map<String, Integer> failures) {
+    private static void testArrival(Server server, Level level, Point spawn, boolean withKept, Map<String, Integer> failures) {
         GameObject wall = ObjectRegistry.getObject("stonewall");
         GameObject up = ObjectRegistry.getObject("ladderup");
         GameObject kept = ObjectRegistry.getObject("waystone");
@@ -1081,7 +1082,7 @@ public final class SelfTest {
                 if ((i + j) % 2 == 0) level.setTile(cx - 1 + i, cy - 1 + j, waterID);
             }
         }
-        boolean hasKept = kept != null && kept.getID() != 0 && !kept.isMultiTile() && WorldGenPools.isProtectedObject(kept);
+        boolean hasKept = withKept && kept != null && kept.getID() != 0 && !kept.isMultiTile() && WorldGenPools.isProtectedObject(kept);
         if (hasKept) level.setObject(cx + 1, cy, kept.getID());
         try {
             necesse.entity.objectEntity.LadderDownObjectEntity.clearAndPlaceLadder(server, level, cx, cy, up.getID(), true);
