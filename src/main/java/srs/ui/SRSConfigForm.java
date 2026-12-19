@@ -33,8 +33,10 @@ import necesse.gfx.gameFont.FontOptions;
 import necesse.gfx.ui.ButtonColor;
 import srs.SRSSettings;
 import srs.ai.ExtraAICatalog;
+import srs.core.Presets;
 import srs.core.Reflect;
 import srs.core.SRS;
+import srs.core.SaveSlots;
 
 /**
  * The randomizer settings screen, opened from the mod's page in Necesse's mods menu.
@@ -43,7 +45,7 @@ import srs.core.SRS;
  */
 public class SRSConfigForm extends Form {
 
-    private static final int WIDTH = 700;
+    private static final int WIDTH = 760;
     private static final int HEIGHT = 580;
     private static final int INDENT = 24;
     /** Width of the gray note to the right of some checkboxes. */
@@ -101,6 +103,10 @@ public class SRSConfigForm extends Form {
     private final List<Runnable> pullers = new ArrayList<>();
     private FormFlow flow;
     private ConfirmationForm ownDialog;
+    private ChoiceDialog choiceDialog;
+    private final SaveSlots slots = new SaveSlots();
+    /** Tab PD in slot choosing mode: the preset waiting to be applied after the player picks where to save. */
+    private Presets.Preset pendingPreset;
 
     /** The component shown in the mods menu: this form plus its tabs. */
     private final FormComponentList screen;
@@ -178,27 +184,21 @@ public class SRSConfigForm extends Form {
     // ===== Tabs =====
 
     private static final int TAB_GAP = 2;
-    private static final int NUMBER_TAB_WIDTH = 31;
+    private static final int NUMBER_TAB_WIDTH = 33;
 
     /**
-     * One Necesse tab per section along the top edge of the form: its number as the label ("Avançado"/"Advanced" has none),
+     * One Necesse tab per section along the top edge of the form: its number as the label,
      * its name as the tooltip. They're drawn outside the form, so they live in the screen next to it.
      */
     private void addTabs() {
-        int numbered = 0;
-        for (String title : sectionTitles) {
-            if (title.contains(" - ")) numbered++;
-        }
-        int others = sectionTitles.size() - numbered;
-        int otherWidth = others == 0 ? 0 : (WIDTH - 8 - TAB_GAP * (sectionTitles.size() - 1) - NUMBER_TAB_WIDTH * numbered) / others;
         int x = 4;
         for (int i = 0; i < sectionTitles.size(); i++) {
             final int index = i;
             String title = sectionTitles.get(i);
             int split = title.indexOf(" - ");
-            String label = split < 0 ? title : title.substring(0, split);
-            String tooltip = split < 0 ? null : title.substring(split + 3);
-            int width = split < 0 ? otherWidth : NUMBER_TAB_WIDTH;
+            String label = title.substring(0, split);
+            String tooltip = title.substring(split + 3);
+            int width = NUMBER_TAB_WIDTH;
             FormTabTextComponent tab = screen.addComponent(new FormTabTextComponent(label, tooltip, this, x, FormInputSize.SIZE_20, width) {
                 @Override
                 public boolean isSelected() {
@@ -214,6 +214,7 @@ public class SRSConfigForm extends Form {
         if (index == selectedTab) return;
         pull();
         selectedTab = index;
+        pendingPreset = null;
         buildContent();
     }
 
@@ -228,6 +229,9 @@ public class SRSConfigForm extends Form {
         visible = false;
         visibleEnd = 0;
         flow = new FormFlow(5);
+
+        section(t("PD - Pré-Definições", "PD - Presets"));
+        presetsTab();
 
         section(t("1 - Aparecimento de mobs", "1 - Mob spawns"));
         check(0, t("Trocar onde inimigos, bichos, NPCs e chefes aparecem", "Swap where enemies, critters, NPCs and bosses spawn"),
@@ -523,7 +527,7 @@ public class SRSConfigForm extends Form {
         note(1, t("Nos modos de troca de biomas, Dungeon, Templo, Incursões e a densidade não valem.",
                 "In the biome swap modes, Dungeon, Temple, Incursions and the density don't apply."));
 
-        section(t("Avançado", "Advanced"));
+        section(t("20 - Exceções", "20 - Exceptions"));
         check(0, t("Gravar o arquivo de spoiler com todas as trocas", "Write the spoiler file with every swap"), s -> s.spoilerLog,
                 (s, v) -> s.spoilerLog = v, null);
         text(0, t("Mobs que nunca devem ser trocados (IDs separados por vírgula):", "Mobs that must never be swapped (comma-separated IDs):"),
@@ -799,6 +803,214 @@ public class SRSConfigForm extends Form {
         for (Runnable r : refreshers) r.run();
     }
 
+    // ===== Tab PD: presets and save slots =====
+
+    /** Every decision lives in Presets/SaveSlots; this only draws the buttons and asks for confirmations. */
+    private void presetsTab() {
+        if (!visible) return;
+        boolean pt = Lang.portuguese();
+        if (pendingPreset != null) {
+            label(0, t("Escolha onde salvar antes de aplicar ", "Choose where to save before applying ") + pendingPreset.name(pt));
+            slotRows(true);
+            FormTextButton cancel = content.addComponent(new FormTextButton(t("Cancelar", "Cancel"), x(0), flow.next(40), 160, FormInputSize.SIZE_32,
+                    ButtonColor.BASE));
+            cancel.onClicked(e -> {
+                pendingPreset = null;
+                rebuildKeepScroll();
+            });
+            return;
+        }
+        sectionTitle(t("Dificuldades", "Difficulties"));
+        note(0, t("Mudam só as opções de desafio (dano, vida, defesa, empurrão, armas, IA extra, drops, preços, ajudas). "
+                + "Visuais, sons, traduções e o resto ficam como estão.",
+                "They only change the challenge options (damage, health, defense, knockback, weapons, extra AI, drops, prices, helps). "
+                        + "Visuals, sounds, translations and the rest stay as they are."));
+        presetButtons(Presets.difficulties());
+        flow.next(6);
+        sectionTitle(t("Caos", "Chaos"));
+        note(0, t("Mudam tudo, menos a seed, o spoiler e as exceções; depois dá para aplicar uma dificuldade por cima.",
+                "They change everything except the seed, the spoiler and the exceptions; a difficulty can be applied on top afterwards."));
+        presetButtons(Presets.chaos());
+        flow.next(6);
+        sectionTitle(t("Configurações salvas", "Saved settings"));
+        note(0, t("7 espaços, guardados ao lado do arquivo de configuração do mod (valem para todos os mundos).",
+                "7 slots, kept next to the mod's settings file (shared by every world)."));
+        slotRows(false);
+    }
+
+    private void sectionTitle(String text) {
+        if (!visible) return;
+        content.addComponent(new FormLabel(text, new FontOptions(16), -1, x(0), flow.next(24)));
+    }
+
+    /** Two columns of buttons: the name on the button, the summary in gray under it (name and summary are also the button's tooltip). */
+    private void presetButtons(List<Presets.Preset> list) {
+        boolean pt = Lang.portuguese();
+        Presets.Preset chosen = list.isEmpty() ? null : (list.get(0).chaos ? Presets.matchingChaos(edit) : Presets.matchingDifficulty(edit));
+        int columnWidth = width(0) / 2;
+        for (int i = 0; i < list.size(); i += 2) {
+            int y = flow.next();
+            int rowHeight = 0;
+            for (int c = 0; c < 2 && i + c < list.size(); c++) {
+                Presets.Preset preset = list.get(i + c);
+                int x = x(0) + c * columnWidth;
+                FormTextButton button = content.addComponent(new FormTextButton(preset.name(pt), preset.name(pt) + ": " + preset.summary(pt), x, y,
+                        columnWidth - 10, FormInputSize.SIZE_32, preset == chosen ? ButtonColor.GREEN : ButtonColor.BASE));
+                button.onClicked(e -> askPreset(preset));
+                FormLabel summary = content.addComponent(new FormLabel(preset.summary(pt),
+                        new FontOptions(12).color(getInterfaceStyle().inactiveTextColor), -1, x + 4, y + 36, columnWidth - 18));
+                rowHeight = Math.max(rowHeight, 36 + summary.getHeight() + 8);
+            }
+            flow.next(rowHeight);
+        }
+    }
+
+    /** The 7 rows "Space N - name (date)". In choosing mode they only have "Save here". */
+    private void slotRows(boolean choosing) {
+        int buttonWidth = 110;
+        int buttons = choosing ? 1 : 3;
+        int labelWidth = Math.max(120, width(0) - buttons * (buttonWidth + 6) - 6);
+        for (int n = 1; n <= SaveSlots.COUNT; n++) {
+            final int slot = n;
+            int y = flow.next();
+            SaveSlots.Slot info = slots.read(n);
+            String text;
+            if (info.state == SaveSlots.State.EMPTY) {
+                text = t("Espaço " + n + " - vazio", "Slot " + n + " - empty");
+            } else if (info.state == SaveSlots.State.UNREADABLE) {
+                text = t("Espaço " + n + " - ilegível", "Slot " + n + " - unreadable");
+            } else {
+                text = t("Espaço " + n + " - ", "Slot " + n + " - ") + info.name + " (" + info.date + ")";
+            }
+            FormLabel rowLabel = content.addComponent(new FormLabel(text, new FontOptions(14), -1, x(0), y + 5, labelWidth));
+            flow.next(Math.max(32, rowLabel.getHeight() + 10));
+            int x = x(0) + width(0) - buttons * (buttonWidth + 6) + 6;
+            content.addComponent(new FormTextButton(t("Salvar aqui", "Save here"), x, y, buttonWidth, FormInputSize.SIZE_24, ButtonColor.BASE))
+                    .onClicked(e -> saveHere(slot));
+            if (choosing) continue;
+            FormTextButton load = content.addComponent(new FormTextButton(t("Carregar", "Load"), x + buttonWidth + 6, y, buttonWidth,
+                    FormInputSize.SIZE_24, ButtonColor.BASE));
+            load.onClicked(e -> askLoad(slot));
+            load.setActive(info.state == SaveSlots.State.OK);
+            FormTextButton delete = content.addComponent(new FormTextButton(t("Apagar", "Delete"), x + 2 * (buttonWidth + 6), y, buttonWidth,
+                    FormInputSize.SIZE_24, ButtonColor.BASE));
+            delete.onClicked(e -> askDelete(slot));
+            delete.setActive(info.state != SaveSlots.State.EMPTY);
+        }
+    }
+
+    private void rebuildKeepScroll() {
+        int scroll = content.getScrollY();
+        buildContent();
+        content.setScrollY(scroll);
+    }
+
+    private void showScreen() {
+        modsForm.makeCurrent(screen);
+    }
+
+    /** Clicking a preset: asks whether to apply it, with the option to save the current settings first. */
+    private void askPreset(Presets.Preset preset) {
+        pull();
+        boolean pt = Lang.portuguese();
+        String what = preset.chaos
+                ? t("Isto substitui quase toda a configuração (a seed, o spoiler e as exceções ficam). ",
+                "This replaces almost the whole configuration (the seed, the spoiler and the exceptions stay). ")
+                : t("Isto muda só as opções de desafio. ", "This only changes the challenge options. ");
+        String message = t("Aplicar ", "Apply ") + preset.name(pt) + "? " + what + preset.summary(pt) + ".";
+        ChoiceDialog dialog = choiceDialog();
+        dialog.setup(message, new String[]{t("Salvar antes", "Save first"), t("Aplicar sem salvar", "Apply without saving"), t("Cancelar", "Cancel")},
+                new Runnable[]{() -> {
+                    pendingPreset = preset;
+                    rebuildKeepScroll();
+                    showScreen();
+                }, () -> {
+                    applyPreset(preset);
+                    showScreen();
+                }, this::showScreen});
+        modsForm.makeCurrent(dialog);
+    }
+
+    private void applyPreset(Presets.Preset preset) {
+        pull();
+        Presets.apply(preset, edit);
+        pendingPreset = null;
+        rebuildKeepScroll();
+        setStatus(preset.name(Lang.portuguese()) + t(" aplicado. Clique em Salvar e reinicie o jogo.", " applied. Click Save and restart the game."), false);
+    }
+
+    private void saveHere(int n) {
+        pull();
+        if (slots.read(n).state == SaveSlots.State.EMPTY) {
+            writeSlot(n);
+            return;
+        }
+        confirm(t("Sobrescrever o espaço " + n + "?", "Overwrite slot " + n + "?"), t("Sobrescrever", "Overwrite"), t("Cancelar", "Cancel"), () -> {
+            writeSlot(n);
+            showScreen();
+        }, this::showScreen);
+    }
+
+    private void writeSlot(int n) {
+        if (!slots.write(n, edit, Lang.portuguese())) {
+            setStatus(t("Não foi possível salvar o espaço " + n + ".", "Could not save slot " + n + "."), false);
+            rebuildKeepScroll();
+            return;
+        }
+        if (pendingPreset != null) {
+            applyPreset(pendingPreset);
+            setStatus(t("Salvo no espaço " + n + ", e aplicado. Clique em Salvar e reinicie o jogo.",
+                    "Saved in slot " + n + ", and applied. Click Save and restart the game."), false);
+            return;
+        }
+        rebuildKeepScroll();
+        setStatus(t("Configuração salva no espaço " + n + ".", "Settings saved in slot " + n + "."), true);
+    }
+
+    private void askLoad(int n) {
+        SaveSlots.Slot info = slots.read(n);
+        if (info.state != SaveSlots.State.OK) return;
+        if (!isDirty()) {
+            loadSlot(n, info);
+            return;
+        }
+        confirm(t("Há mudanças não salvas na tela. Carregar o espaço " + n + " substitui tudo, menos a seed.",
+                "There are unsaved changes on the screen. Loading slot " + n + " replaces everything but the seed."),
+                t("Carregar", "Load"), t("Cancelar", "Cancel"), () -> {
+            loadSlot(n, info);
+            showScreen();
+        }, this::showScreen);
+    }
+
+    private void loadSlot(int n, SaveSlots.Slot info) {
+        pendingPreset = null;
+        long seed = edit.seed;
+        edit = copy(info.settings);
+        edit.seed = seed;
+        rebuildKeepScroll();
+        setStatus(info.name + t(" carregado do espaço " + n + ". Clique em Salvar e reinicie o jogo.",
+                " loaded from slot " + n + ". Click Save and restart the game."), false);
+    }
+
+    private void askDelete(int n) {
+        SaveSlots.Slot info = slots.read(n);
+        if (info.state == SaveSlots.State.EMPTY) return;
+        String what = info.state == SaveSlots.State.OK ? info.name : t("ilegível", "unreadable");
+        confirm(t("Apagar o espaço " + n + " (" + what + ")? Isso não pode ser desfeito.", "Delete slot " + n + " (" + what + ")? This cannot be undone."), t("Apagar", "Delete"), t("Cancelar", "Cancel"), () -> {
+            boolean ok = slots.delete(n);
+            rebuildKeepScroll();
+            setStatus(ok ? t("Espaço " + n + " apagado.", "Slot " + n + " deleted.")
+                    : t("Não foi possível apagar o espaço " + n + ".", "Could not delete slot " + n + "."), ok);
+            showScreen();
+        }, this::showScreen);
+    }
+
+    /** The 3 button dialog, added to the mods menu on first use (once per screen) and removed on close. */
+    private ChoiceDialog choiceDialog() {
+        if (choiceDialog == null) choiceDialog = modsForm.addComponent(new ChoiceDialog("srschoice"));
+        return choiceDialog;
+    }
+
     // ===== Actions =====
 
     private void pull() {
@@ -835,6 +1047,7 @@ public class SRSConfigForm extends Form {
 
     private void resetDefaults() {
         pull();
+        pendingPreset = null;
         long seed = edit.seed;
         edit = new SRSSettings();
         edit.seed = seed;
@@ -878,6 +1091,7 @@ public class SRSConfigForm extends Form {
 
     /** Leaves this screen and removes it from the mods menu. */
     private void close() {
+        if (choiceDialog != null) modsForm.removeComponent(choiceDialog);
         modsForm.makeCurrent(modsMain);
         modsForm.removeComponent(screen);
     }
