@@ -94,9 +94,10 @@ final class ExtraAISelfTest {
             attempt(failures, "xai-blazingtrail", () -> testBlazingTrail(level, x, y, failures, log));
             attempt(failures, "xai-npc-friendly", () -> testNpcFriendly(level, x, y, failures, log));
             attempt(failures, "xai-hook-spawn", () -> testHookSpawn(level, x, y, failures, log));
-            Blocks arena = null;
+            // The snapshot is taken before any block changes, so the finally always puts back whatever was cleared
+            Blocks arena = new Blocks(level, tile.x - 10, tile.y - 8, 24, 17);
             try {
-                arena = clearArena(level, tile, log);
+                clearArena(level, arena, log);
                 attempt(failures, "xai-quantumhopper", () -> testQuantumHopper(level, x, y, failures, log));
                 attempt(failures, "xai-runawaybull", () -> testRunawayBull(level, x, y, failures, log));
                 attempt(failures, "xai-strategiccoward", () -> testStrategicCoward(level, x, y, failures, log));
@@ -110,8 +111,10 @@ final class ExtraAISelfTest {
                 attempt(failures, "xai-safe-move", () -> testSafeMove(level, tile, x, y, failures, log));
                 attempt(failures, "xai-npc-idle", () -> testNpcIdle(level, x, y, failures, log));
                 attempt(failures, "xai-target-gone", () -> testTargetGone(level, x, y, failures, log));
+                attempt(failures, "xai-brainsucker-stop", () -> testBrainSuckerStop(level, x, y, failures, log));
+                attempt(failures, "xai-steer-packets", () -> testSteerPackets(level, x, y, failures, log));
             } finally {
-                if (arena != null) arena.restore(level);
+                arena.restore(level);
             }
         } finally {
             ExtraAIRuntime.testThrow = false;
@@ -774,8 +777,13 @@ final class ExtraAISelfTest {
     private static void testBlazingTrail(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
         Mob zombie = null;
         Mob human = null;
-        int tx = (int) (x / 32);
-        int ty = (int) (y / 32);
+        // Floor, not a cast: the surface spawn may be at negative coordinates
+        int tx = (int) Math.floor(x / 32);
+        int ty = (int) Math.floor(y / 32);
+        if (hasEntity(level, tx, ty)) {
+            log.accept("IAs extras: xai-blazingtrail pulado: o bloco do spawn tem uma entidade de objeto (bau?) e nao e mexido");
+            return;
+        }
         int objectBefore = level.getObjectID(tx, ty);
         try {
             level.setObject(tx, ty, necesse.engine.registries.ObjectRegistry.getObjectID("grass"));
@@ -947,31 +955,42 @@ final class ExtraAISelfTest {
     }
 
     /** Sets the block's tile (if not -1) and its object on layer 0, with no object on the other layers. */
-    private static void put(Level level, int bx, int by, int tile, int object) {
+    /**
+     * Sets the block's tile (if not -1) and its object on layer 0, with no object on the other layers. A block with an
+     * object entity (a chest and its items) is never touched: changing its object would delete the entity, and putting
+     * the object back gives it an empty one. Returns false for such a block.
+     */
+    private static boolean put(Level level, int bx, int by, int tile, int object) {
+        if (hasEntity(level, bx, by)) return false;
         if (tile >= 0) level.setTile(bx, by, tile);
         for (int layer = 0; layer < ObjectLayerRegistry.getTotalLayers(); layer++) level.objectLayer.setObject(layer, bx, by, layer == 0 ? object : 0);
+        return true;
+    }
+
+    private static boolean hasEntity(Level level, int bx, int by) {
+        return level.entityManager.getObjectEntity(bx, by) != null;
+    }
+
+    /** The first of the blocks that has an object entity, or null: a check that would change it is skipped. */
+    private static Point withEntity(Level level, List<Point> blocks) {
+        for (Point p : blocks) if (hasEntity(level, p.x, p.y)) return p;
+        return null;
     }
 
     /**
      * Clears the blocks around the spawn the movement tests use (objects off, liquid turned into grass), so the
      * destinations they check are free whatever the world generated there. Blocks with an object entity (a chest) are
-     * left alone. Returns the blocks as they were.
+     * left alone ({@link #put}). {@code arena} holds the blocks as they were, taken before this changes any.
      */
-    private static Blocks clearArena(Level level, Point tile, Consumer<String> log) {
-        Blocks before = new Blocks(level, tile.x - 10, tile.y - 8, 24, 17);
+    private static void clearArena(Level level, Blocks arena, Consumer<String> log) {
         int grass = TileRegistry.getTileID("grasstile");
         int kept = 0;
-        for (int bx = before.x0; bx < before.x0 + before.w; bx++) {
-            for (int by = before.y0; by < before.y0 + before.h; by++) {
-                if (level.entityManager.getObjectEntity(bx, by) != null) {
-                    kept++;
-                    continue;
-                }
-                put(level, bx, by, level.isLiquidTile(bx, by) ? grass : -1, 0);
+        for (int bx = arena.x0; bx < arena.x0 + arena.w; bx++) {
+            for (int by = arena.y0; by < arena.y0 + arena.h; by++) {
+                if (!put(level, bx, by, level.isLiquidTile(bx, by) ? grass : -1, 0)) kept++;
             }
         }
-        log.accept("IAs extras: area dos testes de movimento limpa (" + before.w + "x" + before.h + ", " + kept + " blocos com entidade mantidos)");
-        return before;
+        log.accept("IAs extras: area dos testes de movimento limpa (" + arena.w + "x" + arena.h + ", " + kept + " blocos com entidade mantidos)");
     }
 
     /** A movement the extra AI never sets, standing for what the original AI set this tick. */
@@ -1311,6 +1330,11 @@ final class ExtraAISelfTest {
                 for (int bx = tile.x - 1; bx <= tile.x + 1; bx++) {
                     for (int by : new int[]{tile.y - 2, tile.y - 1, tile.y + 1, tile.y + 2}) blocked.add(new Point(bx, by));
                 }
+                Point kept = withEntity(level, blocked);
+                if (kept != null) {
+                    log.accept("IAs extras: xai-safe-move pulado: o bloco " + kept.x + "," + kept.y + " tem uma entidade de objeto (bau?) e nao e mexido");
+                    return;
+                }
                 for (Point p : blocked) put(level, p.x, p.y, pass == 0 ? -1 : water, pass == 0 ? wall : 0);
                 for (String ai : new String[]{"quantumhopper", "slipperydancer"}) {
                     Mob zombie = null;
@@ -1411,7 +1435,7 @@ final class ExtraAISelfTest {
                     int bx = mob.getTileX();
                     int by = mob.getTileY();
                     walled = new Blocks(level, bx, by, 1, 1);
-                    put(level, bx, by, -1, wall);
+                    if (!put(level, bx, by, -1, wall)) log.accept("IAs extras: xai-target-gone: o bloco do Sugador tem uma entidade de objeto, sem parede");
                 }
                 target.remove();
                 MobMovementLevelPos movement = original(mob);
@@ -1445,6 +1469,125 @@ final class ExtraAISelfTest {
             }
         }
         log.accept("IAs extras: alvo removido no meio do efeito: " + summary);
+    }
+
+    /**
+     * An attached Brain Sucker whose AI stops running lets go where it fits: (1) the AI throws (turned off for the mob)
+     * with walls on the mob and on the spot it left, so it goes to the nearest free block; (2) a town NPC Sucker turns
+     * hostile (it no longer acts) with a wall on the mob, through the real hook.
+     */
+    private static void testBrainSuckerStop(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        int wall = ObjectRegistry.getObjectID("stonewall");
+        // 1: the AI throws while attached
+        Mob zombie = null;
+        Mob human = null;
+        Blocks walled = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 40, y);
+            ExtraAIRuntime.force(zombie, "brainsucker");
+            ExtraAIRuntime.tickWith(zombie, human);
+            State s = ExtraAIRuntime.state(zombie);
+            boolean attached = s != null && s.isAttached();
+            List<Point> blocks = new ArrayList<Point>();
+            blocks.add(new Point(zombie.getTileX(), zombie.getTileY()));
+            blocks.add(new Point((int) Math.floor(x / 32), (int) Math.floor(y / 32)));
+            Point kept = withEntity(level, blocks);
+            if (kept != null) {
+                log.accept("IAs extras: xai-brainsucker-stop (excecao) pulado: o bloco " + kept.x + "," + kept.y + " tem uma entidade de objeto");
+            } else {
+                int minX = Math.min(blocks.get(0).x, blocks.get(1).x);
+                int minY = Math.min(blocks.get(0).y, blocks.get(1).y);
+                walled = new Blocks(level, minX, minY, Math.abs(blocks.get(0).x - blocks.get(1).x) + 1, Math.abs(blocks.get(0).y - blocks.get(1).y) + 1);
+                for (Point p : blocks) put(level, p.x, p.y, -1, wall);
+                boolean stuck = !Moves.free(zombie, zombie.x, zombie.y);
+                ExtraAIRuntime.testThrow = true;
+                try {
+                    ExtraAIRuntime.tickWith(zombie, human);
+                } finally {
+                    ExtraAIRuntime.testThrow = false;
+                }
+                for (int t = 0; t < 3; t++) ExtraAIRuntime.tickWith(zombie, human);
+                boolean disabled = s != null && s.disabled;
+                boolean released = s != null && !s.isAttached();
+                boolean free = Moves.free(zombie, zombie.x, zombie.y);
+                log.accept("IAs extras: Sugador grudado " + attached + " (preso na parede " + stuck + "), IA desligada por excecao " + disabled + ": soltou "
+                        + released + ", livre " + free + " a " + Math.round(zombie.getDistance(x, y)) + " px do inicio (inicio emparedado)");
+                check(failures, attached && stuck, "xai-brainsucker-stop: grudou " + attached + ", preso " + stuck + " (o teste nao prova nada)");
+                check(failures, disabled, "xai-brainsucker-stop: a IA nao foi desligada");
+                check(failures, released && free, "xai-brainsucker-stop: com a IA desligada soltou " + released + ", livre " + free);
+            }
+        } finally {
+            if (walled != null) walled.restore(level);
+            removeAll(zombie, human);
+        }
+        // 2: a town NPC Sucker turns hostile while attached (it no longer acts), through the hook
+        Mob npc = null;
+        Mob enemy = null;
+        walled = null;
+        try {
+            Mob template = template("human");
+            boolean npcType = template != null && ExtraAIAssign.kindOf(template) == ExtraAIAssign.Kind.NPC;
+            npc = spawn(level, "human", x, y);
+            enemy = spawn(level, "zombie", x + 40, y);
+            ExtraAIRuntime.force(npc, "brainsucker");
+            ExtraAIRuntime.tickWith(npc, enemy);
+            State s = ExtraAIRuntime.state(npc);
+            boolean attached = s != null && s.isAttached();
+            int bx = npc.getTileX();
+            int by = npc.getTileY();
+            if (hasEntity(level, bx, by)) {
+                log.accept("IAs extras: xai-brainsucker-stop (NPC) pulado: o bloco " + bx + "," + by + " tem uma entidade de objeto");
+                return;
+            }
+            walled = new Blocks(level, bx, by, 1, 1);
+            put(level, bx, by, -1, wall);
+            boolean stuck = !Moves.free(npc, npc.x, npc.y);
+            npc.isHostile = true;
+            try {
+                ExtraAIRuntime.afterAITick(npc, null);
+            } finally {
+                npc.isHostile = false;
+            }
+            boolean released = s != null && !s.isAttached();
+            boolean free = Moves.free(npc, npc.x, npc.y);
+            log.accept("IAs extras: Sugador NPC (tipo NPC " + npcType + ") grudado " + attached + " (preso " + stuck + "), ficou hostil: soltou " + released
+                    + ", livre " + free + " a " + Math.round(npc.getDistance(x, y)) + " px do inicio");
+            check(failures, npcType && attached && stuck, "xai-brainsucker-stop: NPC " + npcType + ", grudou " + attached + ", preso " + stuck + " (o teste nao prova nada)");
+            check(failures, released && free, "xai-brainsucker-stop: NPC hostil soltou " + released + ", livre " + free);
+        } finally {
+            if (walled != null) walled.restore(level);
+            removeAll(npc, enemy);
+        }
+    }
+
+    /**
+     * A steady orbit through the hook's packet handling, the "original AI" rewriting the movement every tick like the
+     * game's mover and the target walking 2 px a tick: a movement packet goes out about every 4 ticks, not every tick.
+     */
+    private static void testSteerPackets(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {
+        Mob zombie = null;
+        Mob human = null;
+        try {
+            zombie = spawn(level, "zombie", x, y);
+            human = spawn(level, "human", x + 160, y);
+            ExtraAIRuntime.force(zombie, "steadyorbit");
+            final Mob mob = zombie;
+            ExtraAIRuntime.packetDueForTest(mob, true);
+            int sent = 0;
+            int steered = 0;
+            for (int t = 0; t < 80; t++) {
+                human.setPos(x + 160, y + 2 * t, false);
+                ExtraAIRuntime.hookTickForTest(mob, human, () -> mob.setMovement(new MobMovementLevelPos(mob.x + 0.5F, mob.y + 0.5F)));
+                if (mob.getCurrentMovement() instanceof MobMovementLevelPos && ((MobMovementLevelPos) mob.getCurrentMovement()).levelX != mob.x + 0.5F) steered++;
+                if (ExtraAIRuntime.packetDueForTest(mob, true)) sent++;
+            }
+            log.accept("IAs extras: orbita com o alvo andando: " + steered + " de 80 ticks sobrepostos, " + sent + " pacotes de movimento");
+            check(failures, steered == 80, "xai-steer-packets: " + steered + " de 80 ticks sobrepostos");
+            check(failures, sent >= 2 && sent <= 22, "xai-steer-packets: " + sent + " pacotes em 80 ticks, esperado cerca de 20");
+        } finally {
+            removeAll(zombie, human);
+        }
     }
 
     private static void testOff(Level level, float x, float y, Map<String, Integer> failures, Consumer<String> log) {

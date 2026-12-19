@@ -35,6 +35,18 @@ final class MovementBehaviours {
         into.put("hitandrun", new HitAndRun());
     }
 
+    /**
+     * The runtime stops running the mob's movement AI (it doesn't act now, mob AI is off, or the AI threw): the effect
+     * ends here, since no tick will end it. The Brain Sucker lets go where the mob fits, a charge loses its DASH.
+     */
+    static void stop(Mob mob, State s) {
+        if (s.isAttached()) BrainSucker.release(mob, s);
+        if (s.phase != 0) {
+            s.phase = 0;
+            endDash(mob);
+        }
+    }
+
     private static boolean ready(State s) {
         return s.ticks >= s.cooldownUntil;
     }
@@ -60,9 +72,9 @@ final class MovementBehaviours {
     }
 
     /** Steers toward the point {@code distance} away from the mob, on the side opposite to the target. */
-    private static void flee(Mob mob, Mob target, float distance) {
+    private static void flee(Mob mob, Mob target, State s, float distance) {
         float[] u = Moves.unit(target.x, target.y, mob.x, mob.y);
-        Moves.steer(mob, mob.x + u[0] * distance, mob.y + u[1] * distance);
+        Moves.steer(mob, s, mob.x + u[0] * distance, mob.y + u[1] * distance);
     }
 
     /**
@@ -105,7 +117,7 @@ final class MovementBehaviours {
                 s.cooldownUntil = s.ticks + 140;
                 dash(mob, 1.0F);
             }
-            if (s.phase == 1) Moves.steer(mob, s.destX, s.destY);
+            if (s.phase == 1) Moves.steer(mob, s, s.destX, s.destY);
         }
     }
 
@@ -126,7 +138,7 @@ final class MovementBehaviours {
                 s.healed = 0;
             }
             if (s.phase != 1) return;
-            flee(mob, target, 256.0F);
+            flee(mob, target, s, 256.0F);
             int elapsed = s.ticks - s.effectStart + 1;
             if (elapsed % 20 == 0 && alive(mob)) {
                 // Rounded on the total so far, so 4 heals give 8% of max health, not 4 rounded 2%
@@ -177,12 +189,12 @@ final class MovementBehaviours {
             }
             if (s.phase == 2 && s.ticks >= s.phaseUntil) s.phase = 0;
             if (s.phase == 1) {
-                Moves.steer(mob, s.destX, s.destY);
+                Moves.steer(mob, s, s.destX, s.destY);
             } else if (s.phase == 2) {
                 float p = (s.ticks - s.effectStart + 1) / 20.0F;
                 double a = s.angle + s.side * (Math.PI / 2.0) * p;
                 float r = s.radius + (48.0F - s.radius) * p;
-                Moves.steer(mob, target.x + (float) Math.cos(a) * r, target.y + (float) Math.sin(a) * r);
+                Moves.steer(mob, s, target.x + (float) Math.cos(a) * r, target.y + (float) Math.sin(a) * r);
             }
         }
     }
@@ -231,7 +243,7 @@ final class MovementBehaviours {
                 s.phaseUntil = s.ticks + 10;
             }
             float[] u = Moves.unit(mob.x, mob.y, target.x, target.y);
-            Moves.steer(mob, target.x - u[1] * s.side * 48.0F, target.y + u[0] * s.side * 48.0F);
+            Moves.steer(mob, s, target.x - u[1] * s.side * 48.0F, target.y + u[0] * s.side * 48.0F);
         }
     }
 
@@ -275,7 +287,7 @@ final class MovementBehaviours {
             int elapsed = s.ticks - s.effectStart;
             float r = fromRadius + (toRadius - fromRadius) * elapsed / Math.max(1, orbitTicks - 1);
             double a = Math.atan2(mob.y - target.y, mob.x - target.x) + s.side * AHEAD;
-            Moves.steer(mob, target.x + (float) Math.cos(a) * r, target.y + (float) Math.sin(a) * r);
+            Moves.steer(mob, s, target.x + (float) Math.cos(a) * r, target.y + (float) Math.sin(a) * r);
         }
     }
 
@@ -284,7 +296,8 @@ final class MovementBehaviours {
      * every tick (8 px above, ignoring collision; the position reaches clients by a movement packet each tick) and
      * every 10 ticks it hits the target for 25% of its base damage and slows it for 1 s, only if the game would let it
      * hit the target. It lets go after 80 ticks, after taking 20% of its max health while attached, or when the
-     * target is gone or another; letting go where it doesn't fit puts it back where it last fit before attaching.
+     * target is gone or another, or when the runtime stops running the AI ({@link #stop}); letting go where it
+     * doesn't fit puts it where it fits ({@link #release}).
      */
     static final class BrainSucker implements Behaviour {
         private static final int ATTACHED_TICKS = 80;
@@ -333,12 +346,19 @@ final class MovementBehaviours {
             if (s.takenAttached >= 0.2F * mob.getMaxHealth()) release(mob, s);
         }
 
-        private static void release(Mob mob, State s) {
+        /**
+         * Lets go. It may not fit where it is (it sat on the target): back to where it last fit before attaching, else
+         * to the nearest block within 4 tiles where it fits; only if there is none does it stay put.
+         */
+        static void release(Mob mob, State s) {
             s.setAttached(null);
             s.cooldownUntil = s.ticks + 120;
             if (mob.removed()) return;
-            // It may not fit where it lets go (it sat on the target): back to where it last fit, if that still does
-            if (!Moves.free(mob, mob.x, mob.y) && s.hasAnchor && Moves.teleport(mob, s.anchorX, s.anchorY)) return;
+            if (!Moves.free(mob, mob.x, mob.y)) {
+                if (s.hasAnchor && Moves.teleport(mob, s.anchorX, s.anchorY)) return;
+                float[] p = Moves.nearestFree(mob, mob.x, mob.y, 4);
+                if (p != null && Moves.teleport(mob, p[0], p[1])) return;
+            }
             mob.sendMovementPacket(true);
         }
     }
@@ -359,7 +379,7 @@ final class MovementBehaviours {
                 s.phase = 0;
                 return;
             }
-            flee(mob, target, 192.0F);
+            flee(mob, target, s, 192.0F);
         }
     }
 }

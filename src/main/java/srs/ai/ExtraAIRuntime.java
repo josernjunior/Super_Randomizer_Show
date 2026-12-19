@@ -1,5 +1,6 @@
 package srs.ai;
 
+import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -141,19 +142,107 @@ public final class ExtraAIRuntime {
             SRS.warn("IA extra " + id + " lancou excecao em " + mob.getStringID() + " e foi desligada para esse mob: " + t
                     + (trace.length > 0 ? " em " + trace[0] : ""));
         }
+        stop(mob, id, s);
+    }
+
+    /**
+     * The extra AI won't run for this mob now (it doesn't act, mob AI is off, or the AI was turned off): a movement
+     * effect under way ends here (the Brain Sucker lets go where the mob fits), since no tick of the AI will end it.
+     */
+    private static void stop(Mob mob, String id, State s) {
+        if (s == null || !ExtraAICatalog.MOVEMENT.contains(id) || (!s.isAttached() && s.phase == 0)) return;
+        try {
+            MovementBehaviours.stop(mob, s);
+        } catch (Throwable t) {
+            s.setAttached(null);
+            s.phase = 0;
+        }
     }
 
     // ===== Hooks =====
+
+    /** Mob.sendNextMovementPacket / nextMovementPacketDirect (protected), or null if the game changed them. */
+    private static final Field PACKET = mobField("sendNextMovementPacket");
+    private static final Field PACKET_DIRECT = mobField("nextMovementPacketDirect");
+
+    private static Field mobField(String name) {
+        try {
+            Field f = Mob.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.getType() == boolean.class ? f : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Enter of BehaviourTreeAI.tick(): for a mob a movement AI steered last tick, remembers whether a movement packet
+     * was already due before the original AI runs (such a packet is never dropped, see {@link #settlePacket}).
+     */
+    public static void beforeAITick(Mob mob) {
+        if (mob == null || PACKET == null) return;
+        State s = STATES.get(mob);
+        if (s == null || s.overlayTick != s.ticks) return;
+        try {
+            s.packetBefore = PACKET.getBoolean(mob);
+        } catch (Throwable t) {
+            s.packetBefore = true;
+        }
+    }
+
+    /**
+     * After the extra AI ticked: the original AI's mover rewrites the movement every tick, so putting back the same
+     * steered destination as last tick flags a movement packet although clients already have that movement. That
+     * packet is dropped, only when nothing else asked for one: none was due before the AI tick, none is direct.
+     */
+    static void settlePacket(Mob mob, State s) {
+        boolean before = s.packetBefore;
+        s.packetBefore = true;
+        if (before || !s.steerReused || s.overlayTick != s.ticks || PACKET == null || PACKET_DIRECT == null) return;
+        try {
+            if (!PACKET_DIRECT.getBoolean(mob)) PACKET.setBoolean(mob, false);
+        } catch (Throwable t) {
+            // Keep the packet
+        }
+    }
 
     /** Exit of BehaviourTreeAI.tick(): the original AI ran; runs the extra AI with its target. */
     public static void afterAITick(Mob mob, Blackboard<?> bb) {
         if (mob == null) return;
         String id = aiOf(mob);
         if (id == null || mob.isPlayer || mob.isClient()) return;
+        State s = stateFor(mob);
         WorldSettings settings = mob.getWorldSettings();
-        if (settings != null && settings.disableMobAI) return;
-        if (!acts(mob, stateFor(mob))) return;
+        if ((settings != null && settings.disableMobAI) || !acts(mob, s)) {
+            stop(mob, id, s);
+            return;
+        }
         tickWith(mob, target(mob, bb));
+        settlePacket(mob, s);
+    }
+
+    /** Self test: the hook's body with this target, the movement packet flag included (enter, original AI, exit). */
+    public static void hookTickForTest(Mob mob, Mob target, Runnable originalAI) {
+        beforeAITick(mob);
+        originalAI.run();
+        State s = stateFor(mob);
+        tickWith(mob, target);
+        settlePacket(mob, s);
+    }
+
+    /** Self test: whether a movement packet is due for the mob (and, with {@code clear}, marks it sent). */
+    public static boolean packetDueForTest(Mob mob, boolean clear) {
+        if (PACKET == null) return true;
+        try {
+            boolean due = PACKET.getBoolean(mob);
+            if (clear) {
+                PACKET.setBoolean(mob, false);
+                if (PACKET_DIRECT != null) PACKET_DIRECT.setBoolean(mob, false);
+            }
+            return due;
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     private static Mob target(Mob mob, Blackboard<?> bb) {

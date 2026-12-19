@@ -49,6 +49,16 @@ public final class State {
     public boolean hasAnchor;
     /** Brain Sucker: damage taken while attached. */
     public int takenAttached;
+    /** The last tick a movement AI steered the mob ({@link Moves#steer(Mob, State, float, float)}), and where to. */
+    int overlayTick = -10;
+    float steerX;
+    float steerY;
+    /** The tick the current steered destination was picked. */
+    int steerPicked;
+    /** This tick's steer only put back the destination of the previous tick: its movement packet can be dropped. */
+    boolean steerReused;
+    /** A movement packet was already due when the original AI started this tick (it is never dropped). */
+    boolean packetBefore = true;
     /** Brain Sucker: the mob it is attached to (weak, like {@link #lastTarget}). */
     private WeakReference<Mob> attached;
 
