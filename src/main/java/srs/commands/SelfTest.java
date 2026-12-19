@@ -74,6 +74,8 @@ import necesse.level.maps.biomes.MobSpawnTable;
 import necesse.level.maps.levelData.settlementData.settler.personalities.PotionSellerSettlerPersonality;
 import srs.core.MobPools;
 import srs.core.MobPools.Pool;
+import srs.SRSSettings;
+import srs.core.Presets;
 import srs.core.SRS;
 import srs.core.SpawnOrder;
 import srs.random.ArenaBossGuard;
@@ -119,6 +121,9 @@ public final class SelfTest {
         float x = tile.x * 32 + 16;
         float y = tile.y * 32 + 16;
         Map<String, Integer> failures = new TreeMap<>();
+
+        // Tela: pre-definicoes (logica pura, sem interface)
+        testPresets(failures, log);
 
         // 1 - natural spawn remapping goes through MobSpawnTable
         int spawnChecked = 0;
@@ -3409,6 +3414,312 @@ public final class SelfTest {
         out.addAll((java.util.Collection<MobChance>) chances.get(table));
         for (MobSpawnTable include : (java.util.Collection<MobSpawnTable>) includes.get(table)) out.addAll(mobChances(include));
         return out;
+    }
+
+    // ---- Tela: pre-definicoes ----
+
+    private static SRSSettings strangeSettings() {
+        SRSSettings s = new SRSSettings();
+        s.seed = 123L;
+        s.visualMode = "anyresize";
+        s.translationMode = "wordsall";
+        s.translations = true;
+        s.worldGenMode = "allbiomes";
+        s.bossPool = "reaper,cryoqueen";
+        s.visualFolders = "mobs,items";
+        s.excludeMobs = "zombie";
+        s.excludeItems = "woodsword";
+        s.spoilerLog = false;
+        s.townNPCPool = "human";
+        s.dropGroups = "rocks";
+        return s;
+    }
+
+    private static List<java.lang.reflect.Field> settingFields() {
+        List<java.lang.reflect.Field> out = new ArrayList<>();
+        for (java.lang.reflect.Field f : SRSSettings.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || java.lang.reflect.Modifier.isFinal(f.getModifiers())) continue;
+            out.add(f);
+        }
+        return out;
+    }
+
+    private static Object get(java.lang.reflect.Field f, SRSSettings s) {
+        try {
+            return f.get(s);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void testPresets(Map<String, Integer> failures, Consumer<String> log) {
+        int before = 0;
+        for (int v : failures.values()) before += v;
+        try {
+            testPresetOnlyChallenge(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-only-challenge", t);
+        }
+        try {
+            testPresetChaos(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-chaos", t);
+        }
+        try {
+            testPresetLimits(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-limits", t);
+        }
+        try {
+            testPresetName(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-name", t);
+        }
+        try {
+            testPresetScript(failures);
+        } catch (Throwable t) {
+            fail(failures, "pre-script", t);
+        }
+        int after = 0;
+        for (int v : failures.values()) after += v;
+        log.accept("Tela: pre-definicoes: " + Presets.difficulties().size() + " dificuldades, " + Presets.chaos().size() + " caos, "
+                + (after - before) + " falhas");
+    }
+
+    /** Spec table of the challenge set, per difficulty: damage, health, defense, knockback, weapons, drops, prices as min,max pairs. */
+    private static final float[][] DIFFICULTY_TABLE = {
+            {0.4F, 0.6F, 0.5F, 0.7F, 0.5F, 0.7F, 1.3F, 1.6F, 1.3F, 2.0F, 1.5F, 3.0F, 0.4F, 0.7F},
+            {0.5F, 0.7F, 0.6F, 0.8F, 0.6F, 0.8F, 1.2F, 1.4F, 1.2F, 1.8F, 1.2F, 2.8F, 0.5F, 0.8F},
+            {0.6F, 0.8F, 0.7F, 0.9F, 0.7F, 0.9F, 1.0F, 1.3F, 1.0F, 1.8F, 0.8F, 2.5F, 0.6F, 1.0F},
+            {0.8F, 1.0F, 0.8F, 1.2F, 0.8F, 1.2F, 0.8F, 1.2F, 0.8F, 1.6F, 0.6F, 2.0F, 0.8F, 1.2F},
+            {0.9F, 1.2F, 0.9F, 1.3F, 0.9F, 1.3F, 0.8F, 1.1F, 0.8F, 1.4F, 0.5F, 1.8F, 0.9F, 1.4F},
+            {1.0F, 1.4F, 1.0F, 1.5F, 1.0F, 1.5F, 0.7F, 1.0F, 0.7F, 1.3F, 0.4F, 1.6F, 1.0F, 1.6F},
+            {1.2F, 1.6F, 1.2F, 1.8F, 1.1F, 1.7F, 0.6F, 0.9F, 0.7F, 1.2F, 0.4F, 1.4F, 1.2F, 1.8F},
+            {1.4F, 1.9F, 1.4F, 2.1F, 1.3F, 2.0F, 0.5F, 0.8F, 0.6F, 1.1F, 0.3F, 1.2F, 1.4F, 2.2F},
+            {1.6F, 2.3F, 1.7F, 2.5F, 1.5F, 2.3F, 0.4F, 0.7F, 0.6F, 1.0F, 0.3F, 1.0F, 1.6F, 2.6F},
+            {2.0F, 3.0F, 2.0F, 3.0F, 1.8F, 2.8F, 0.2F, 0.5F, 0.5F, 0.9F, 0.2F, 0.8F, 2.0F, 3.0F}};
+    /** 0 = no extra AI, 1 = noboss, 2 = enemies; then free revival potion and guaranteed Dragon Souls. */
+    private static final int[] DIFFICULTY_AI = {0, 0, 0, 1, 1, 2, 2, 2, 2, 2};
+    private static final boolean[] DIFFICULTY_REVIVE = {true, true, true, true, true, true, true, false, false, false};
+    private static final boolean[] DIFFICULTY_SOULS = {true, true, true, true, true, false, false, false, false, false};
+
+    private static void checkChallenge(SRSSettings s, int d, String label, Map<String, Integer> failures) {
+        float[] t = DIFFICULTY_TABLE[d];
+        float[][] got = {{s.enemyDamageMin, s.enemyDamageMax, s.bossDamageMin, s.bossDamageMax},
+                {s.enemyHealthMin, s.enemyHealthMax, s.bossHealthMin, s.bossHealthMax},
+                {s.enemyArmorMin, s.enemyArmorMax, s.bossArmorMin, s.bossArmorMax},
+                {s.enemyKnockbackMin, s.enemyKnockbackMax, s.bossKnockbackMin, s.bossKnockbackMax},
+                {s.weaponDamageMin, s.weaponDamageMax, s.weaponDamageMin, s.weaponDamageMax},
+                {s.dropQuantityMin, s.dropQuantityMax, s.dropQuantityMin, s.dropQuantityMax},
+                {s.shopPricesMin, s.shopPricesMax, s.shopPricesMin, s.shopPricesMax}};
+        for (int g = 0; g < got.length; g++) {
+            for (int k = 0; k < 4; k++) {
+                float want = t[g * 2 + (k % 2)];
+                if (Math.abs(got[g][k] - want) > 0.0001F) {
+                    fail(failures, label, new IllegalStateException("grupo " + g + " valor " + k + ": " + got[g][k] + " em vez de " + want));
+                }
+            }
+        }
+        boolean on = s.enemyDamage && s.bossDamage && s.enemyHealth && s.bossHealth && s.enemyArmor && s.bossArmor && s.enemyKnockback
+                && s.bossKnockback && s.weaponDamage && s.dropQuantities && s.shopPrices;
+        if (!on) fail(failures, label, new IllegalStateException("opcao de desafio desligada"));
+        if (!"preswap".equals(s.enemyDamageMode) || !"preswap".equals(s.bossDamageMode) || !"preswap".equals(s.enemyHealthMode)
+                || !"preswap".equals(s.bossHealthMode) || !"preswap".equals(s.enemyArmorMode) || !"preswap".equals(s.bossArmorMode)
+                || !"preswap".equals(s.enemyKnockbackMode) || !"preswap".equals(s.bossKnockbackMode) || !"multiplier".equals(s.weaponDamageMode)) {
+            fail(failures, label, new IllegalStateException("modo errado"));
+        }
+        String aiMode = DIFFICULTY_AI[d] == 1 ? "noboss" : "enemies";
+        if (s.extraAI != (DIFFICULTY_AI[d] != 0) || !aiMode.equals(s.extraAIMode) || !s.extraAIList.equals(srs.ai.ExtraAICatalog.DEFAULT_LIST)) {
+            fail(failures, label, new IllegalStateException("IA extra errada"));
+        }
+        if (s.recipesFreeRevivalPotion != DIFFICULTY_REVIVE[d]) fail(failures, label, new IllegalStateException("pocao gratis errada"));
+        if (s.dragonSoulsDrops != DIFFICULTY_SOULS[d]) fail(failures, label, new IllegalStateException("almas garantidas erradas"));
+    }
+
+    private static void testPresetOnlyChallenge(Map<String, Integer> failures) {
+        List<Presets.Preset> list = Presets.difficulties();
+        if (list.size() != 10) fail(failures, "pre-only-challenge", new IllegalStateException(list.size() + " dificuldades"));
+        for (int d = 0; d < list.size(); d++) {
+            Presets.Preset p = list.get(d);
+            SRSSettings before = strangeSettings();
+            SRSSettings s = strangeSettings();
+            Presets.apply(p, s);
+            for (java.lang.reflect.Field f : settingFields()) {
+                if (Presets.CHALLENGE_FIELDS.contains(f.getName())) continue;
+                if (!get(f, before).equals(get(f, s))) fail(failures, "pre-only-challenge", new IllegalStateException(p.id + " mudou " + f.getName()));
+            }
+            checkChallenge(s, d, "pre-only-challenge " + p.id, failures);
+        }
+        for (String name : Presets.CHALLENGE_FIELDS) {
+            try {
+                SRSSettings.class.getField(name);
+            } catch (NoSuchFieldException e) {
+                fail(failures, "pre-only-challenge", e);
+            }
+        }
+    }
+
+    private static void testPresetChaos(Map<String, Integer> failures) {
+        List<Presets.Preset> list = Presets.chaos();
+        if (list.size() != 5) fail(failures, "pre-chaos", new IllegalStateException(list.size() + " caos"));
+        SRSSettings def = new SRSSettings();
+        for (Presets.Preset p : list) {
+            SRSSettings before = strangeSettings();
+            SRSSettings s = strangeSettings();
+            Presets.apply(p, s);
+            if (s.seed != before.seed || !s.excludeMobs.equals(before.excludeMobs) || !s.excludeItems.equals(before.excludeItems)
+                    || s.spoilerLog != before.spoilerLog) {
+                fail(failures, "pre-chaos", new IllegalStateException(p.id + " mudou seed, exclusoes ou spoiler"));
+            }
+            checkChallenge(s, 3, "pre-chaos " + p.id, failures);
+            // nothing is left of the strange configuration: the same preset on the default gives the same thing
+            SRSSettings fromDefault = new SRSSettings();
+            fromDefault.seed = before.seed;
+            fromDefault.excludeMobs = before.excludeMobs;
+            fromDefault.excludeItems = before.excludeItems;
+            fromDefault.spoilerLog = before.spoilerLog;
+            Presets.apply(p, fromDefault);
+            for (java.lang.reflect.Field f : settingFields()) {
+                if (!get(f, fromDefault).equals(get(f, s))) fail(failures, "pre-chaos", new IllegalStateException(p.id + " guardou " + f.getName() + " de antes"));
+            }
+            if ("c2".equals(p.id)) {
+                for (java.lang.reflect.Field f : settingFields()) {
+                    String n = f.getName();
+                    if (Presets.CHALLENGE_FIELDS.contains(n) || n.equals("seed") || n.equals("excludeMobs") || n.equals("excludeItems") || n.equals("spoilerLog")) continue;
+                    if (!get(f, def).equals(get(f, s))) fail(failures, "pre-chaos", new IllegalStateException("c2 difere do padrao em " + n));
+                }
+            }
+            if ("c1".equals(p.id) && (s.visuals || s.sounds || s.recipes || s.translations || s.projectiles || s.worldGen || s.questRewards
+                    || !s.bossPool.isEmpty())) {
+                fail(failures, "pre-chaos", new IllegalStateException("c1 deixou algo ligado"));
+            }
+            if ("c5".equals(p.id)) {
+                if (!(s.drops && s.recipes && s.visuals && s.translations && s.sounds && s.projectiles && s.extraAI && s.worldGen)
+                        || !"allbiomes".equals(s.worldGenMode) || !"wordsall".equals(s.translationMode) || !"anyresize".equals(s.visualMode)) {
+                    fail(failures, "pre-chaos", new IllegalStateException("c5 nao esta no maximo"));
+                }
+            }
+        }
+    }
+
+    /** The limits of the sliders of SRSConfigForm, by field name (the multiplier sliders go 0.1-5.0). */
+    private static float[] sliderLimits(String name) {
+        if (name.matches("(enemy|boss|villager|critter|animal)(Damage|Health|Armor|Knockback)(Min|Max)")) return new float[]{0.1F, 5.0F};
+        if (name.matches("weaponDamage(Min|Max)|shopPrices(Min|Max)|projectileSpeed(Min|Max)|fishing(Bait|Rod)Power(Min|Max)")) return new float[]{0.1F, 5.0F};
+        if (name.matches("dropQuantity(Min|Max)|equipmentCritMult(Min|Max)|equipmentDamageMult(Min|Max)|enchantScrolls(Min|Max)")) return new float[]{0.0F, 5.0F};
+        if (name.matches("weaponCrit(Min|Max)")) return new float[]{0.0F, 1.0F};
+        if (name.equals("equipmentCritBonusMax")) return new float[]{0.0F, 0.5F};
+        if (name.equals("randomItemDropChance")) return new float[]{0.005F, 1.0F};
+        if (name.equals("recipesShuffleLevel")) return new float[]{0.01F, 1.0F};
+        if (name.equals("worldGenDensity")) return new float[]{0.0F, 0.9F};
+        return null;
+    }
+
+    private static void testPresetLimits(Map<String, Integer> failures) {
+        List<Presets.Preset> all = new ArrayList<>(Presets.difficulties());
+        all.addAll(Presets.chaos());
+        for (Presets.Preset p : all) {
+            SRSSettings s = strangeSettings();
+            Presets.apply(p, s);
+            for (java.lang.reflect.Field f : settingFields()) {
+                if (f.getType() != float.class) continue;
+                String n = f.getName();
+                float v = (Float) get(f, s);
+                float[] lim = sliderLimits(n);
+                if (lim == null) {
+                    fail(failures, "pre-limits", new IllegalStateException("campo decimal sem limite na tabela do teste: " + n));
+                    continue;
+                }
+                if (Float.isNaN(v) || v < lim[0] - 0.0001F || v > lim[1] + 0.0001F) {
+                    fail(failures, "pre-limits", new IllegalStateException(p.id + " " + n + "=" + v + " fora de " + lim[0] + "-" + lim[1]));
+                }
+                if (n.endsWith("Min")) {
+                    try {
+                        float max = (Float) SRSSettings.class.getField(n.substring(0, n.length() - 3) + "Max").get(s);
+                        if (v > max + 0.0001F) fail(failures, "pre-limits", new IllegalStateException(p.id + " " + n + " maior que o maximo"));
+                    } catch (Exception e) {
+                        fail(failures, "pre-limits", e);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void testPresetName(Map<String, Integer> failures) {
+        for (Presets.Preset p : Presets.difficulties()) {
+            SRSSettings s = new SRSSettings();
+            Presets.apply(p, s);
+            for (boolean pt : new boolean[]{true, false}) {
+                String got = Presets.matchName(s, pt);
+                // the default plus Balanced is exactly the Variation chaos, so d4 on the default carries both names
+                String want = "d4".equals(p.id) ? Presets.chaos().get(1).name(pt) + " + " + p.name(pt) : p.name(pt);
+                if (!got.equals(want)) fail(failures, "pre-name", new IllegalStateException(p.id + ": " + got + " em vez de " + want));
+            }
+        }
+        Presets.Preset balanced = Presets.difficulties().get(3);
+        for (Presets.Preset p : Presets.chaos()) {
+            SRSSettings s = strangeSettings();
+            Presets.apply(p, s);
+            for (boolean pt : new boolean[]{true, false}) {
+                String want = p.name(pt) + " + " + balanced.name(pt);
+                String got = Presets.matchName(s, pt);
+                if (!got.equals(want)) fail(failures, "pre-name", new IllegalStateException(p.id + ": " + got + " em vez de " + want));
+            }
+        }
+        SRSSettings s = new SRSSettings();
+        Presets.apply(Presets.chaos().get(2), s);
+        Presets.apply(Presets.difficulties().get(7), s);
+        if (!Presets.matchName(s, true).equals("Desordem + Implac\u00e1vel")) {
+            fail(failures, "pre-name", new IllegalStateException("c3 + d8: " + Presets.matchName(s, true)));
+        }
+        if (!Presets.matchName(s, false).equals("Disorder + Relentless")) {
+            fail(failures, "pre-name", new IllegalStateException("c3 + d8 (en): " + Presets.matchName(s, false)));
+        }
+        // one min changed by a step: custom
+        SRSSettings c = new SRSSettings();
+        Presets.apply(Presets.difficulties().get(4), c);
+        c.enemyDamageMin += 0.1F;
+        if (!Presets.matchName(c, true).equals("Personalizada") || !Presets.matchName(c, false).equals("Custom")) {
+            fail(failures, "pre-name", new IllegalStateException("min alterado: " + Presets.matchName(c, true)));
+        }
+        // the seed is ignored by a chaos match, a changed list is not
+        SRSSettings k = new SRSSettings();
+        Presets.apply(Presets.chaos().get(3), k);
+        k.seed = 99L;
+        if (!Presets.matchName(k, false).equals("Turbulence + Balanced")) {
+            fail(failures, "pre-name", new IllegalStateException("seed muda o nome: " + Presets.matchName(k, false)));
+        }
+        k.soundCategories = "music";
+        if (!Presets.matchName(k, false).equals("Balanced")) fail(failures, "pre-name", new IllegalStateException("lista de sons: " + Presets.matchName(k, false)));
+        // the mod default is not named after the baseline chaos: that needs its Balanced challenge
+        if (!Presets.matchName(new SRSSettings(), false).equals("Custom")) {
+            fail(failures, "pre-name", new IllegalStateException("padrao: " + Presets.matchName(new SRSSettings(), false)));
+        }
+        // noise below the slider step is still the preset
+        SRSSettings n = new SRSSettings();
+        Presets.apply(Presets.difficulties().get(5), n);
+        n.enemyHealthMax += 0.01F;
+        if (!Presets.matchName(n, false).equals("Arduous")) fail(failures, "pre-name", new IllegalStateException("arredondamento: " + Presets.matchName(n, false)));
+    }
+
+    private static void testPresetScript(Map<String, Integer> failures) {
+        List<Presets.Preset> all = new ArrayList<>(Presets.difficulties());
+        all.addAll(Presets.chaos());
+        for (Presets.Preset p : all) {
+            SRSSettings a = strangeSettings();
+            Presets.apply(p, a);
+            SRSSettings b = new SRSSettings();
+            if (!b.applyScript(a.toScript())) {
+                fail(failures, "pre-script", new IllegalStateException(p.id + ": applyScript falhou"));
+                continue;
+            }
+            for (java.lang.reflect.Field f : settingFields()) {
+                Object x = get(f, a);
+                Object y = get(f, b);
+                boolean same = x instanceof Float ? Math.abs((Float) x - (Float) y) < 0.0001F : x.equals(y);
+                if (!same) fail(failures, "pre-script", new IllegalStateException(p.id + " " + f.getName() + ": " + x + " viu " + y));
+            }
+        }
     }
 
     static void fail(Map<String, Integer> failures, String what, Throwable e) {
