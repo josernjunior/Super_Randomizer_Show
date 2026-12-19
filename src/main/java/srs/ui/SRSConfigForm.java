@@ -492,6 +492,19 @@ public class SRSConfigForm extends Form {
         fishingModes.put("all", t("Todos os itens do jogo", "Every item in the game"));
         dropdown(1, modeText, fishingModes, s -> s.fishingCatchesMode, (s, v) -> s.fishingCatchesMode = v, () -> edit.fishingCatches);
 
+        section(t("19 - Mundo", "19 - World"));
+        check(0, t("Randomizar a geração do mundo", "Randomize world generation"), s -> s.worldGen, (s, v) -> s.worldGen = v, null);
+        Map<String, String> worldGenModes = new LinkedHashMap<>();
+        worldGenModes.put("total", t("Caos Total (ignora cavernas, entradas, baús e vilas)", "Total Chaos (ignores caves, entrances, chests and villages)"));
+        worldGenModes.put("respectful", t("Caos Respeitoso (mantém o desenho do mundo)", "Respectful Chaos (keeps the world's layout)"));
+        worldGenModes.put("category", t("Caos Categoria (cada bloco vira outro do mesmo tipo)", "Category Chaos (each block becomes another of its kind)"));
+        worldGenModes.put("walls", t("Só Paredes", "Walls Only"));
+        dropdown(1, modeText, worldGenModes, s -> s.worldGenMode, (s, v) -> s.worldGenMode = v, () -> edit.worldGen);
+        slider(1, t("Densidade de objetos (só no Caos Total)", "Object density (Total Chaos only)"), 0.0F, 0.9F, 0.05F, PERCENT,
+                s -> s.worldGenDensity, (s, v) -> s.worldGenDensity = v);
+        note(1, t("Só vale para áreas ainda não exploradas do mundo. Dungeon e Templo não mudam.",
+                "Only affects areas of the world not explored yet. The dungeon and the temple don't change."));
+
         section(t("Avançado", "Advanced"));
         check(0, t("Gravar o arquivo de spoiler com todas as trocas", "Write the spoiler file with every swap"), s -> s.spoilerLog,
                 (s, v) -> s.spoilerLog = v, null);
